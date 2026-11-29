@@ -52,8 +52,24 @@ const initial = {
   id: 'first', code: 'EVENTO-UM', coins: 400, itemId: null, active: true,
   expiresAt: null, maxUses: 2, uses: 1, createdAt: '2026-11-29T18:00:00Z',
 };
-const second = { ...initial, id: 'second', code: 'EVENTO-DOIS', maxUses: null };
+const second = { ...initial, id: 'second', code: 'EVENTO-DOIS', itemId: 'face_retired', maxUses: null };
+const cosmetics = [
+  { id: 'weapon_finish_carbon', name: 'Carbono', slot: 'weapon_finish', active: true, source: 'store' },
+  { id: 'profile_icon_origin', name: 'Origem', slot: 'profile_icon', active: true, source: 'starter' },
+  { id: 'profile_banner_aurora', name: 'Aurora Boreal', slot: 'profile_banner', active: true, source: 'event' },
+  { id: 'face_retired', name: 'Máscara antiga', slot: 'face', active: false, source: 'store' },
+];
 const responses = {
+  'admin-cosmetics-list'(body) {
+    assert.equal(body.query, '');
+    assert.equal(body.limit, 100);
+    assert.ok(body.after === null || body.after === cosmetics[1].id);
+    return {
+      catalogRevision: 9,
+      items: body.after ? cosmetics.slice(2) : cosmetics.slice(0, 2),
+      nextCursor: body.after ? null : cosmetics[1].id,
+    };
+  },
   'admin-reward-codes-list'(body) {
     if (delayedList) return delayedList;
     return body.cursor ? { codes: [second], nextCursor: null } : { codes: [initial], nextCursor: 'previous' };
@@ -63,13 +79,14 @@ const responses = {
       failNextSave = false;
       throw Object.assign(new Error('Conflict'), { code: 'code_conflict' });
     }
-    return { code: { ...initial, ...body, id: body.id || 'new', uses: body.id ? initial.uses : 0 } };
+    return { code: { ...initial, ...body, id: body.id || body.code.toLowerCase(), uses: body.id ? initial.uses : 0 } };
   },
   'admin-reward-code-redemptions'(body) {
     if (delayedHistory) return delayedHistory;
+    const bulk = body.codeId === 'catalogo-total' ? { allItems: true, itemsGranted: 18 } : {};
     return {
       redemptions: [
-        { id: body.cursor || 'redemption', playerId: 'epic-player', displayName: body.cursor ? 'Outra conta' : '<Jogador da Epic>', coins: 400, createdAt: initial.createdAt },
+        { id: body.cursor || 'redemption', playerId: 'epic-player', displayName: body.cursor ? 'Outra conta' : '<Jogador da Epic>', coins: 400, createdAt: initial.createdAt, ...bulk },
       ],
       nextCursor: body.cursor ? null : 'history-cursor',
     };
@@ -92,6 +109,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../painel-admin/reward-
 
 function codeRow(index) { return byId('code-list').children[index]; }
 function rowButton(row, index) { return row.children[3].children[index]; }
+function cosmeticOption(id) { return byId('code-item').children.find(option => option.value === id); }
 function flush() { return new Promise(resolve => setImmediate(resolve)); }
 
 (async () => {
@@ -147,7 +165,16 @@ function flush() { return new Promise(resolve => setImmediate(resolve)); }
   const lastRequest = requests.at(-1);
   await byId('code-form').emit('submit');
   assert.equal(requests.at(-1), lastRequest);
-  assert.match(byId('form-status').textContent, /moedas ou um cosmético/);
+  assert.match(byId('form-status').textContent, /moedas, escolha um cosmético/);
+  const catalogueStart = requests.length;
+  byId('code-category').value = 'weapon_finish';
+  await byId('code-category').emit('change');
+  assert.deepEqual(requests.slice(catalogueStart), [
+    ['admin-cosmetics-list', { query: '', after: null, limit: 100 }],
+    ['admin-cosmetics-list', { query: '', after: cosmetics[1].id, limit: 100 }],
+  ]);
+  assert.equal(cosmeticOption('weapon_finish_carbon').textContent, 'Carbono');
+  assert.equal(cosmeticOption('profile_icon_origin'), undefined);
   byId('code-item').value = 'weapon_finish_carbon';
   byId('code-max').value = '';
   failNextSave = true;
@@ -159,6 +186,41 @@ function flush() { return new Promise(resolve => setImmediate(resolve)); }
     id: null, code: 'FIM-DE-ANO_7', coins: 0, itemId: 'weapon_finish_carbon', expiresAt: null, maxUses: null, active: true,
   }]);
   assert.equal(codeRow(0).children[0].children[0].textContent, 'FIM-DE-ANO_7');
+
+  byId('code-category').value = 'profile_icon';
+  await byId('code-category').emit('change');
+  assert.equal(cosmeticOption('profile_icon_origin').disabled, true);
+  assert.match(cosmeticOption('profile_icon_origin').textContent, /Item inicial/);
+  byId('code-category').value = 'profile_banner';
+  await byId('code-category').emit('change');
+  assert.equal(cosmeticOption('profile_banner_aurora').textContent, 'Aurora Boreal');
+
+  const legacy = byId('code-list').children.find(row => row.children[0].children[0].textContent === second.code);
+  await rowButton(legacy, 1).emit('click');
+  assert.equal(byId('code-category').value, 'face');
+  assert.equal(byId('code-item').value, 'face_retired');
+  assert.equal(cosmeticOption('face_retired').disabled, true);
+  assert.match(cosmeticOption('face_retired').textContent, /Máscara antiga · Inativo/);
+  await byId('code-form').emit('submit');
+  assert.equal(requests.at(-1)[1].itemId, 'face_retired', 'legacy item preserved when saving the existing code');
+
+  byId('code-value').value = 'CATALOGO-TOTAL';
+  byId('code-coins').value = '200';
+  byId('code-category').value = 'profile_banner';
+  await byId('code-category').emit('change');
+  byId('code-item').value = 'profile_banner_aurora';
+  byId('code-all-items').checked = true;
+  await byId('code-all-items').emit('change');
+  assert.equal(byId('code-category').disabled, true);
+  assert.equal(byId('code-item').disabled, true);
+  await byId('code-form').emit('submit');
+  assert.deepEqual(requests.at(-1), ['admin-reward-code-save', {
+    id: null, code: 'CATALOGO-TOTAL', coins: 200, itemId: null, expiresAt: null, maxUses: null, active: true, allItems: true,
+  }]);
+  assert.match(codeRow(0).children[1].textContent, /200 moedas \+ Todo o catálogo/);
+  await rowButton(codeRow(0), 2).emit('click');
+  assert.match(byId('history-list').children[0].children[1].textContent, /Todo o catálogo \(18 novos itens\)/);
+  await byId('history-close').emit('click');
 
   let endHistory;
   delayedHistory = new Promise(resolve => { endHistory = resolve; });

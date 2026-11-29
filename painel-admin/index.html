@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
   <link rel="stylesheet" href="players.css?v=20261128-player-accounts">
   <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
-  <link rel="stylesheet" href="reward-codes.css?v=20261129">
+  <link rel="stylesheet" href="reward-codes.css?v=20261129-catalogue">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
@@ -28,7 +28,7 @@
   <script defer src="analytics.js?v=20261117-realtime"></script>
   <script defer src="players.js?v=20261128-player-accounts"></script>
   <script defer src="player-inventory.js?v=20261128-player-cosmetics"></script>
-  <script defer src="reward-codes.js?v=20261129"></script>
+  <script defer src="reward-codes.js?v=20261129-catalogue"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
   <script defer src="settings.js?v=20261117-multipart-recovery-resume"></script>
@@ -181,11 +181,20 @@
                 <input id="reward-code-value" type="text" maxlength="32" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="reward-code-format" placeholder="Ex.: INVOX-BOASVINDAS">
                 <span id="reward-code-format" class="field-hint">De 4 a 32 caracteres. Use letras, números, hífen ou sublinhado e comece por uma letra ou um número.</span>
               </div>
+              <fieldset class="reward-cosmetics" id="reward-code-cosmetics">
+                <legend>Cosmético <span class="field-hint">(opcional)</span></legend>
+                <div class="reward-cosmetic-fields">
+                  <div class="field-group"><label for="reward-code-category">Categoria</label><select id="reward-code-category"><option value="">Escolha uma categoria</option></select></div>
+                  <div class="field-group"><label for="reward-code-item">Item</label><select id="reward-code-item" aria-describedby="reward-catalog-status" disabled><option value="">Nenhum cosmético</option></select></div>
+                </div>
+                <p id="reward-catalog-status" class="reward-status" role="status" aria-live="polite"></p>
+                <button type="button" id="reward-catalog-retry" class="button button-ghost button-small" hidden>Tentar novamente</button>
+              </fieldset>
+              <label class="reward-code-toggle reward-code-bulk"><input id="reward-code-all-items" type="checkbox"><span><strong>Liberar todo o catálogo</strong><small>Concede os cosméticos elegíveis no momento do resgate.</small></span></label>
               <div class="reward-code-fields">
                 <div class="field-group"><label for="reward-code-coins">Moedas por resgate</label><input id="reward-code-coins" type="number" min="0" max="1000000" step="1" value="0" required inputmode="numeric"></div>
-                <div class="field-group"><label for="reward-code-item">ID do cosmético <span class="field-hint">(opcional)</span></label><input id="reward-code-item" type="text" maxlength="96" autocomplete="off" spellcheck="false" placeholder="Ex.: weapon_finish_carbon"></div>
-                <div class="field-group"><label for="reward-code-expiry">Validade</label><input id="reward-code-expiry" type="datetime-local" aria-describedby="reward-code-expiry-hint"><span id="reward-code-expiry-hint" class="field-hint">Horário de Brasília. Deixe em branco para o código não expirar.</span></div>
                 <div class="field-group"><label for="reward-code-max">Limite total de usos</label><input id="reward-code-max" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ilimitado" aria-describedby="reward-code-max-hint"><span id="reward-code-max-hint" class="field-hint">Em branco, o código pode ser usado por qualquer número de contas.</span></div>
+                <div class="field-group"><label for="reward-code-expiry">Validade</label><input id="reward-code-expiry" type="datetime-local" aria-describedby="reward-code-expiry-hint"><span id="reward-code-expiry-hint" class="field-hint">Horário de Brasília. Deixe em branco para o código não expirar.</span></div>
               </div>
               <label class="reward-code-toggle"><input id="reward-code-active" type="checkbox" checked><span><strong>Código ativo</strong><small>Pode ser resgatado enquanto estiver válido e dentro do limite.</small></span></label>
               <p id="reward-form-status" class="reward-status" role="status" aria-live="polite"></p>

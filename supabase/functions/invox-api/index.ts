@@ -25,7 +25,7 @@ const ADMIN_COLUMNS = 'email,username,user_id,enabled';
 const FEEDBACK_COLUMNS = 'id,name,contact,message,kind,source,status,note,created_at,updated_at';
 const ANNOUNCEMENT_COLUMNS = 'id,title,message,active,published_at,updated_at';
 const COSMETIC_ID = /^[a-z][a-z0-9_-]{0,79}$/;
-const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'face', 'ears', 'weapon_finish', 'knife_shape'];
+const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'face', 'ears', 'weapon_finish', 'knife_shape', 'outfits', 'profile_icon', 'profile_banner'];
 const COSMETIC_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 const COSMETIC_SOURCES = ['starter', 'store', 'achievement', 'event'];
 const MAX_COSMETICS = 2048;
@@ -74,9 +74,14 @@ function playerStoreOutput(data) {
   return { coins: data.coins, level: data.level, wishlist: data.wishlist };
 }
 function rewardOutput(row) {
+  const allItems = row?.allItems === undefined ? false : row.allItems;
   if (!integerInRange(row?.coins, 0, MAX_REWARD_COINS) || !(row.itemId === null || validCosmeticId(row.itemId))
-    || (row.coins === 0 && row.itemId === null)) throw unavailable();
-  return { coins: row.coins, itemId: row.itemId };
+    || typeof allItems !== 'boolean' || (allItems && row.itemId !== null)
+    || (row.coins === 0 && row.itemId === null && !allItems)) throw unavailable();
+  const result = { coins: row.coins, itemId: row.itemId };
+  if (!allItems) return result;
+  if (row.itemsGranted !== undefined && !integerInRange(row.itemsGranted, 0, 2048)) throw unavailable();
+  return row.itemsGranted === undefined ? { ...result, allItems } : { ...result, allItems, itemsGranted: row.itemsGranted };
 }
 function rewardCodeOutput(row) {
   if (typeof row?.id !== 'string' || !UUID.test(row.id) || typeof row.code !== 'string' || !REWARD_CODE.test(row.code)
@@ -689,20 +694,22 @@ export function createHandler(dependencies) {
     return { codes: data.codes.map(rewardCodeOutput), nextCursor: data.nextCursor };
   }
   async function adminRewardCodeSave(body, admin) {
-    const { id = null, coins, itemId = null, active, expiresAt = null, maxUses = null } = body;
-    if (unexpectedFields(body, ['id', 'code', 'coins', 'itemId', 'active', 'expiresAt', 'maxUses'])
+    const { id = null, coins, itemId = null, allItems = false, active, expiresAt = null, maxUses = null } = body;
+    if (unexpectedFields(body, ['id', 'code', 'coins', 'itemId', 'allItems', 'active', 'expiresAt', 'maxUses'])
       || !optionalUuid(id) || !integerInRange(coins, 0, MAX_REWARD_COINS)
-      || !(itemId === null || validCosmeticId(itemId)) || (coins === 0 && itemId === null)
+      || !(itemId === null || validCosmeticId(itemId)) || typeof allItems !== 'boolean'
+      || (allItems && itemId !== null) || (coins === 0 && itemId === null && !allItems)
       || typeof active !== 'boolean' || !(maxUses === null || integerInRange(maxUses, 1, 1000000))
       || (expiresAt !== null && (!validTimestamp(expiresAt) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(expiresAt)))) throw invalidInput();
     const code = normalizedRewardCode(body.code);
     const data = await rewardAdminRpc('invox_admin_reward_code_save', {
       p_admin_id: admin.user_id, p_id: id, p_code: code, p_coins: coins, p_item_id: itemId,
       p_active: active, p_expires_at: expiresAt, p_max_uses: maxUses,
+      ...(allItems ? { p_all_items: true } : {}),
     });
     if (data.status !== 'saved') throw storeFailure(data.status);
     const saved = rewardCodeOutput(data.code);
-    if (saved.code !== code || (id !== null && saved.id !== id.toLowerCase())) throw unavailable();
+    if (saved.code !== code || Boolean(saved.allItems) !== allItems || (id !== null && saved.id !== id.toLowerCase())) throw unavailable();
     return { code: saved };
   }
   async function adminRewardCodeRedemptions(body, admin) {

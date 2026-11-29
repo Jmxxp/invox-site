@@ -11,6 +11,7 @@ const date = '2026-11-29T12:00:00.000Z';
 const starter = 'invox_set_astronauta';
 const voucher = { id: codeId, code: 'JOIN_INVOX', coins: 125, itemId: null, active: true,
   expiresAt: null, maxUses: 1, uses: 0, createdAt: date };
+const bulkVoucher = { ...voucher, code: 'ALL_INVOX', coins: 0, allItems: true };
 
 function setup() {
   const epic = epicFixture();
@@ -45,6 +46,9 @@ function setup() {
           if (roles.playerStatus !== 'active') return { data: { status: roles.playerStatus } };
           if (name === 'invox_player_wishlist_set') store.wishlist = args.p_favorite ? [args.p_item_id] : [];
           if (name === 'invox_player_redeem_code') {
+            if (args.p_code === bulkVoucher.code) {
+              return { data: { ...store, reward: { coins: 0, itemId: null, allItems: true, itemsGranted: 14 } } };
+            }
             assert.equal(args.p_code, voucher.code, 'Server canonicalizes the printed code');
             store.coins += 125;
             return { data: { ...store, reward: { coins: 125, itemId: null } } };
@@ -52,12 +56,13 @@ function setup() {
           return { data: store };
         }
         assert.equal(args.p_admin_id, adminId);
-        if (name === 'invox_admin_reward_codes_list') return { data: { codes: [voucher], nextCursor: null } };
-        if (name === 'invox_admin_reward_code_save') return { data: { status: 'saved', code: voucher } };
+        if (name === 'invox_admin_reward_codes_list') return { data: { codes: roles.bulk ? [bulkVoucher] : [voucher], nextCursor: null } };
+        if (name === 'invox_admin_reward_code_save') return { data: { status: 'saved', code: args.p_all_items ? bulkVoucher : voucher } };
         if (name === 'invox_admin_reward_code_redemptions') {
           assert.equal(args.p_code_id, codeId);
           return { data: { status: 'listed', nextCursor: null, redemptions: [
-            { id: redemptionId, playerId, displayName: 'Conta Epic', createdAt: date, coins: 125, itemId: null, privateMarker: 'hidden' },
+            { id: redemptionId, playerId, displayName: 'Conta Epic', createdAt: date, coins: 125, itemId: null, privateMarker: 'hidden',
+              ...(roles.bulk ? { coins: 0, allItems: true, itemsGranted: 14 } : {}) },
           ] } };
         }
         assert.fail('Unexpected RPC: ' + name);
@@ -108,4 +113,23 @@ test('reward-code administration is protected and audit results omit private fie
   assert.deepEqual(history, { status: 200, data: { nextCursor: null, redemptions: [
     { id: redemptionId, playerId, displayName: 'Conta Epic', createdAt: date, coins: 125, itemId: null },
   ] } });
+});
+
+test('a bulk reward has an explicit scope and keeps the grant count in the receipt', async () => {
+  const { post, roles, calls } = setup();
+  const token = 'fixture-admin';
+  const payload = { code: ' all_invox ', coins: 0, allItems: true, maxUses: 1, active: true };
+  assert.equal((await post('admin-reward-code-save', payload)).status, 401);
+  assert.equal((await post('admin-reward-code-save', { ...payload, allItems: 'true' }, token)).status, 400);
+  assert.equal((await post('admin-reward-code-save', { ...payload, itemId: 'profile_icon_sentinel' }, token)).status, 400);
+  const saved = await post('admin-reward-code-save', payload, token);
+  assert.deepEqual(saved.data, { code: bulkVoucher });
+  assert(calls.some(([name, args]) => name === 'invox_admin_reward_code_save' && args.p_all_items === true && args.p_item_id === null));
+  assert.deepEqual((await post('player-redeem-code', { code: bulkVoucher.code })).data.reward,
+    { coins: 0, itemId: null, allItems: true, itemsGranted: 14 });
+  roles.bulk = true;
+  assert.deepEqual((await post('admin-reward-codes-list', {}, token)).data.codes, [bulkVoucher]);
+  assert.deepEqual((await post('admin-reward-code-redemptions', {codeId}, token)).data.redemptions, [
+    {id: redemptionId, playerId, displayName: 'Conta Epic', createdAt: date, coins: 0, itemId: null, allItems: true, itemsGranted: 14},
+  ]);
 });
