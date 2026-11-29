@@ -22,6 +22,7 @@
 .reward-cosmetics legend { padding: 0 5px; font-size: 12px; font-weight: 650; }
 .reward-cosmetic-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .reward-cosmetic-fields select { width: 100%; min-width: 0; color-scheme: dark; text-overflow: ellipsis; }
+.reward-cosmetic-fields > :last-child { grid-column: 1 / -1; }
 .reward-cosmetics:disabled { opacity: .55; }
 .reward-cosmetics .reward-status:not(:empty) { margin-top: 8px; }
 #reward-catalog-retry:not([hidden]) { margin-top: 8px; }

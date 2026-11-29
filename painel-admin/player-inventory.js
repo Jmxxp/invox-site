@@ -33,7 +33,7 @@
   const close = byId('close');
   const rarityNames = {common:'Comum', uncommon:'Incomum', rare:'Raro', epic:'Épico', legendary:'Lendário'};
   const sourceNames = {starter:'Inicial', store:'Loja', achievement:'Conquista', event:'Evento'};
-  const slots = {shirt:'Parte de cima', outer:'Sobreposição', pants:'Parte de baixo', shoes:'Calçados', back:'Costas', head:'Cabeça', face:'Rosto', ears:'Orelhas', weapon_finish:'Textura de arma', knife_shape:'Modelo de faca'};
+  const slots = window.AdminCatalog.categories;
 
   let authorized = Boolean(window.AdminUI?.lastState);
   let current = null;
@@ -213,6 +213,7 @@
         await loadInventory(state);
       }
       if (current !== state) return;
+      if (editing && result.changed) document.dispatchEvent(new CustomEvent('invox:catalogue-changed'));
       clearAction(state);
       const message = editing ? 'Catálogo atualizado.' : payload.owned ? 'Item concedido.' : 'Item removido.';
       window.AdminUI?.toast(result.replayed ? 'Solicitação já processada. Dados atualizados.' : result.changed ? message : 'O estado solicitado já estava aplicado.');

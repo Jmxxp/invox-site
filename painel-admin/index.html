@@ -19,16 +19,19 @@
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
   <link rel="stylesheet" href="players.css?v=20261128-player-accounts">
   <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
-  <link rel="stylesheet" href="reward-codes.css?v=20261129-catalogue">
+  <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
+  <link rel="stylesheet" href="commerce.css?v=20261129-economy">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
   <script defer src="../site-oficial/shared/invox-client.js?v=20261128-player-cosmetics"></script>
-  <script defer src="admin.js?v=20261129-reward-codes"></script>
+  <script defer src="admin.js?v=20261129-economy"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
   <script defer src="players.js?v=20261128-player-accounts"></script>
-  <script defer src="player-inventory.js?v=20261128-player-cosmetics"></script>
-  <script defer src="reward-codes.js?v=20261129-catalogue"></script>
+  <script defer src="cosmetic-catalog.js?v=20261129-economy"></script>
+  <script defer src="player-inventory.js?v=20261129-economy"></script>
+  <script defer src="reward-codes.js?v=20261129-economy"></script>
+  <script defer src="commerce.js?v=20261129-economy"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
   <script defer src="settings.js?v=20261117-multipart-recovery-resume"></script>
@@ -59,6 +62,7 @@
         <button class="nav-item is-active" data-panel="analytics" aria-current="page"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Análises</span></button>
         <button class="nav-item" data-panel="players"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Jogadores</span></button>
         <button class="nav-item" data-panel="reward-codes"><i class="fa-solid fa-gift" aria-hidden="true"></i><span>Códigos de recompensa</span></button>
+        <button class="nav-item" data-panel="commerce"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i><span>Loja do jogo</span></button>
         <button class="nav-item" data-panel="feedback"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Feedbacks</span><span class="nav-badge" id="sidebar-new-count">0</span></button>
         <button class="nav-item" data-panel="announcements"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Recados no jogo</span></button>
         <button class="nav-item" data-panel="access"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Acesso ao site</span></button>
@@ -184,11 +188,12 @@
               <fieldset class="reward-cosmetics" id="reward-code-cosmetics">
                 <legend>Cosmético <span class="field-hint">(opcional)</span></legend>
                 <div class="reward-cosmetic-fields">
-                  <div class="field-group"><label for="reward-code-category">Categoria</label><select id="reward-code-category"><option value="">Escolha uma categoria</option></select></div>
+                  <div class="field-group"><label for="reward-code-category">Categoria</label><select id="reward-code-category"><option value="all">Todas as categorias</option></select></div>
+                  <div class="field-group"><label for="reward-code-query">Buscar cosmético</label><input id="reward-code-query" type="search" maxlength="80" placeholder="Nome ou identificador" autocomplete="off"></div>
                   <div class="field-group"><label for="reward-code-item">Item</label><select id="reward-code-item" aria-describedby="reward-catalog-status" disabled><option value="">Nenhum cosmético</option></select></div>
                 </div>
                 <p id="reward-catalog-status" class="reward-status" role="status" aria-live="polite"></p>
-                <button type="button" id="reward-catalog-retry" class="button button-ghost button-small" hidden>Tentar novamente</button>
+                <button type="button" id="reward-catalog-retry" class="button button-ghost button-small" hidden>Atualizar catálogo</button>
               </fieldset>
               <label class="reward-code-toggle reward-code-bulk"><input id="reward-code-all-items" type="checkbox"><span><strong>Liberar todo o catálogo</strong><small>Concede os cosméticos elegíveis no momento do resgate.</small></span></label>
               <div class="reward-code-fields">
@@ -224,6 +229,104 @@
               <button type="button" id="reward-history-more" class="button button-ghost button-small" hidden>Carregar mais resgates</button>
               <button type="button" id="reward-history-retry" class="button button-ghost button-small" hidden>Tentar novamente</button>
             </div>
+          </dialog>
+        </section>
+
+        <section id="panel-commerce" class="admin-panel commerce" aria-label="Loja do jogo" hidden>
+          <div class="settings-card commerce-bar">
+            <nav class="commerce-nav" aria-label="Áreas da loja">
+              <button type="button" data-commerce-view="catalogue" aria-pressed="true" aria-controls="commerce-catalogue" class="button button-ghost"><i class="fa-solid fa-tags" aria-hidden="true"></i>Itens e preços</button>
+              <button type="button" data-commerce-view="bundle" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-box-open" aria-hidden="true"></i>Pacotes</button>
+              <button type="button" data-commerce-view="promotion" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-percent" aria-hidden="true"></i>Promoções</button>
+              <button type="button" data-commerce-view="daily" aria-pressed="false" aria-controls="commerce-daily" class="button button-ghost"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i>Recompensa diária</button>
+            </nav>
+            <button type="button" id="commerce-refresh" class="button button-ghost button-small"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>Atualizar dados</button>
+          </div>
+          <p id="commerce-status" class="reward-status" role="status" aria-live="polite"></p>
+
+          <section id="commerce-catalogue" class="settings-card commerce-content" aria-labelledby="commerce-catalogue-title">
+            <div class="settings-card-heading"><i class="fa-solid fa-tags" aria-hidden="true"></i><div><h2 id="commerce-catalogue-title">Catálogo do jogo</h2><p>Defina preços em moedas e escolha o que aparece à venda.</p></div></div>
+            <div class="commerce-filters">
+              <div class="field-group"><label for="commerce-category">Categoria</label><select id="commerce-category"></select></div>
+              <div class="field-group"><label for="commerce-query">Buscar item</label><input type="search" id="commerce-query" maxlength="80" placeholder="Nome ou identificador" autocomplete="off"></div>
+              <div class="field-group"><label for="commerce-visibility">Disponibilidade</label><select id="commerce-visibility"><option value="all">Todos os itens</option><option value="published">À venda</option><option value="unpriced">Sem preço</option><option value="hidden">Fora da loja</option></select></div>
+            </div>
+            <p id="commerce-catalogue-status" class="reward-status" role="status" aria-live="polite"></p>
+            <ul id="commerce-products" class="commerce-list" aria-label="Itens do jogo"></ul>
+            <div class="commerce-pager">
+              <button type="button" id="commerce-previous" class="button button-ghost button-small"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>Anterior</button>
+              <span id="commerce-page" class="field-hint"></span>
+              <button type="button" id="commerce-next" class="button button-ghost button-small">Próxima<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
+          </section>
+
+          <div id="commerce-offers" class="commerce-columns" hidden>
+            <section class="settings-card commerce-content" aria-labelledby="commerce-offers-title">
+              <header class="commerce-heading"><div><h2 id="commerce-offers-title">Pacotes</h2><p id="commerce-offers-hint" class="field-hint"></p></div><button type="button" id="commerce-new-offer" class="button button-ghost button-small"><i class="fa-solid fa-plus" aria-hidden="true"></i><span id="commerce-new-offer-label">Novo pacote</span></button></header>
+              <ul id="commerce-offer-list" class="commerce-list" aria-label="Publicações da loja"></ul>
+              <p id="commerce-offer-empty" class="reward-status"></p>
+            </section>
+            <form id="commerce-offer-form" class="settings-card commerce-content" aria-labelledby="commerce-offer-form-title">
+              <div class="settings-card-heading"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><div><h2 id="commerce-offer-form-title">Novo pacote</h2><p id="commerce-offer-form-hint"></p></div></div>
+              <div class="field-group"><label for="commerce-offer-title">Nome na loja</label><input id="commerce-offer-title" maxlength="96" type="text" required autocomplete="off"></div>
+              <div class="commerce-two">
+                <div class="field-group"><label for="commerce-offer-category">Categoria do item</label><select id="commerce-offer-category"></select></div>
+                <div class="field-group"><label for="commerce-offer-query">Buscar item</label><input id="commerce-offer-query" type="search" maxlength="80" placeholder="Nome ou identificador" autocomplete="off"></div>
+              </div>
+              <div class="commerce-add-item">
+                <div class="field-group"><label for="commerce-offer-item">Itens ativos com origem Loja</label><select id="commerce-offer-item"></select></div>
+                <button type="button" id="commerce-offer-add" class="button button-ghost button-small"><i class="fa-solid fa-plus" aria-hidden="true"></i>Adicionar</button>
+              </div>
+              <ul id="commerce-offer-selected" class="commerce-selected" aria-label="Itens adicionados"></ul>
+              <div class="field-group"><label for="commerce-offer-price">Preço final em moedas</label><input id="commerce-offer-price" type="number" min="0" max="1000000" step="1" required inputmode="numeric"></div>
+              <div class="commerce-two">
+                <div class="field-group"><label for="commerce-offer-start">Início</label><input id="commerce-offer-start" type="datetime-local"></div>
+                <div class="field-group"><label for="commerce-offer-end">Fim</label><input id="commerce-offer-end" type="datetime-local"></div>
+              </div>
+              <div class="commerce-schedule-help">
+                <p class="field-hint">Horário de Brasília. Deixe em branco para aplicar sem limite de data.</p>
+                <button type="button" id="commerce-offer-today" class="button button-ghost button-small"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i>Programar para hoje</button>
+              </div>
+              <label class="commerce-toggle"><input id="commerce-offer-active" type="checkbox">Publicar na loja dentro do período definido</label>
+              <p id="commerce-offer-notice" class="reward-status" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button type="submit" id="commerce-offer-save" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar</button></div>
+            </form>
+          </div>
+
+          <form id="commerce-daily" class="settings-card commerce-content commerce-daily" aria-labelledby="commerce-daily-title" hidden>
+            <div class="settings-card-heading"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><div><h2 id="commerce-daily-title">Recompensa diária de login</h2><p>Cada conta recebe uma vez por dia, no horário de Brasília.</p></div></div>
+            <label class="commerce-toggle"><input id="commerce-daily-enabled" type="checkbox">Ativar recompensa diária</label>
+            <div class="field-group"><label for="commerce-daily-coins">Moedas por dia</label><input id="commerce-daily-coins" type="number" min="0" max="1000000" step="1" value="0" inputmode="numeric" required></div>
+            <div class="commerce-two">
+              <div class="field-group"><label for="commerce-daily-category">Categoria</label><select id="commerce-daily-category"></select></div>
+              <div class="field-group"><label for="commerce-daily-query">Buscar cosmético</label><input id="commerce-daily-query" type="search" maxlength="80" placeholder="Nome ou identificador" autocomplete="off"></div>
+            </div>
+            <div class="field-group"><label for="commerce-daily-item">Cosmético opcional</label><select id="commerce-daily-item"></select></div>
+            <p id="commerce-daily-notice" class="reward-status" role="status" aria-live="polite"></p>
+            <div class="settings-actions"><button type="submit" id="commerce-daily-save" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar recompensa</button></div>
+          </form>
+
+          <dialog id="commerce-item-dialog" class="settings-card player-dialog commerce-dialog" aria-labelledby="commerce-item-title">
+            <header class="commerce-heading"><div><h2 id="commerce-item-title">Editar item</h2><p id="commerce-item-id" class="field-hint"></p></div><button type="button" id="commerce-item-close" class="button button-ghost button-small" aria-label="Fechar edição"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
+            <form id="commerce-price-form" class="commerce-editor">
+              <h3>Preço e publicação</h3>
+              <div class="field-group"><label for="commerce-item-price">Preço em moedas</label><input id="commerce-item-price" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Sem preço"></div>
+              <label class="commerce-toggle"><input id="commerce-item-visible" type="checkbox">Disponível para compra</label>
+              <p id="commerce-price-rule" class="field-hint"></p>
+              <p id="commerce-price-status" class="reward-status" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button type="submit" id="commerce-price-save" class="button button-primary button-small">Salvar preço</button></div>
+            </form>
+            <form id="commerce-item-form" class="commerce-editor">
+              <h3>Classificação do item</h3>
+              <div class="commerce-two">
+                <div class="field-group"><label for="commerce-item-source">Origem</label><select id="commerce-item-source"><option value="starter">Inicial</option><option value="store">Loja</option><option value="achievement">Conquista</option><option value="event">Evento</option></select></div>
+                <div class="field-group"><label for="commerce-item-rarity">Raridade</label><select id="commerce-item-rarity"><option value="common">Comum</option><option value="uncommon">Incomum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="legendary">Lendário</option></select></div>
+              </div>
+              <label class="commerce-toggle"><input id="commerce-item-active" type="checkbox">Ativo no catálogo</label>
+              <p id="commerce-item-rule" class="field-hint"></p>
+              <p id="commerce-item-status" class="reward-status" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button type="submit" id="commerce-item-save" class="button button-primary button-small">Salvar classificação</button></div>
+            </form>
           </dialog>
         </section>
 

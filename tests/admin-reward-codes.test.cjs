@@ -47,6 +47,8 @@ const requests = [];
 let failNextSave = false;
 let delayedHistory;
 let delayedList;
+let delayedCatalogue;
+let failCatalogue = false;
 let copiedCode;
 const initial = {
   id: 'first', code: 'EVENTO-UM', coins: 400, itemId: null, active: true,
@@ -64,6 +66,8 @@ const responses = {
     assert.equal(body.query, '');
     assert.equal(body.limit, 100);
     assert.ok(body.after === null || body.after === cosmetics[1].id);
+    if (body.after && delayedCatalogue) return delayedCatalogue;
+    if (failCatalogue) throw new Error('Catálogo em manutenção.');
     return {
       catalogRevision: 9,
       items: body.after ? cosmetics.slice(2) : cosmetics.slice(0, 2),
@@ -104,8 +108,10 @@ const window = {
   },
 };
 const navigator = { clipboard: { async writeText(value) { copiedCode = value; } } };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../painel-admin/reward-codes.js'), 'utf8'),
-  { window, navigator, document, Intl, Date, Number, Promise, Map, Object, Array, String, Error });
+const context = vm.createContext({ window, navigator, document, Intl, Date, Number, Promise, Map, Object, Array, String, Error });
+for (const source of ['cosmetic-catalog.js', 'reward-codes.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../painel-admin/', source), 'utf8'), context);
+}
 
 function codeRow(index) { return byId('code-list').children[index]; }
 function rowButton(row, index) { return row.children[3].children[index]; }
@@ -119,10 +125,36 @@ function flush() { return new Promise(resolve => setImmediate(resolve)); }
   assert.equal(requests.length, 0, 'signed-out requests are ignored');
   await document.emit('invox:admin-state');
   assert.equal(requests.length, 0, 'unopened area does not load on background refresh');
+  let finishCatalogue;
+  delayedCatalogue = new Promise(resolve => { finishCatalogue = resolve; });
   panel.hidden = false;
   await document.emit('invox:panel-change', { panel: 'reward-codes' });
   await flush();
-  assert.deepEqual(requests.at(-1), ['admin-reward-codes-list', { cursor: null, limit: 25 }]);
+  assert.deepEqual(requests, [
+    ['admin-reward-codes-list', { cursor: null, limit: 25 }],
+    ['admin-cosmetics-list', { query: '', after: null, limit: 100 }],
+    ['admin-cosmetics-list', { query: '', after: cosmetics[1].id, limit: 100 }],
+  ]);
+  assert.equal(byId('code-category').value, 'all');
+  assert.equal(byId('code-item').disabled, false, 'first page results are usable while the next page loads');
+  assert.match(cosmeticOption('weapon_finish_carbon').textContent, /Carbono/);
+  delayedCatalogue = null;
+  finishCatalogue({ items: cosmetics.slice(2), catalogRevision: 9, nextCursor: null });
+  await flush();
+  byId('code-query').value = 'mascara antiga';
+  await byId('code-query').emit('input');
+  assert.equal(cosmeticOption('face_retired').disabled, true, 'search ignores accents and labels unavailable items');
+  assert.equal(cosmeticOption('weapon_finish_carbon'), undefined, 'search filters the item dropdown');
+  byId('code-query').value = '';
+  await byId('code-query').emit('input');
+  failCatalogue = true;
+  await byId('catalog-retry').emit('click');
+  assert.match(byId('catalog-status').textContent, /Catálogo em manutenção/);
+  assert.equal(byId('catalog-retry').hidden, false);
+  assert.ok(cosmeticOption('profile_banner_aurora'), 'last seen options survive a network failure');
+  failCatalogue = false;
+  await byId('catalog-retry').emit('click');
+  assert.match(byId('catalog-status').textContent, /2 de 4 itens/);
   assert.equal(codeRow(0).children[0].children[0].textContent, initial.code);
   assert.equal(codeRow(0).children[0].children[1].textContent, 'Ativo');
   await byId('code-more').emit('click');
@@ -169,10 +201,7 @@ function flush() { return new Promise(resolve => setImmediate(resolve)); }
   const catalogueStart = requests.length;
   byId('code-category').value = 'weapon_finish';
   await byId('code-category').emit('change');
-  assert.deepEqual(requests.slice(catalogueStart), [
-    ['admin-cosmetics-list', { query: '', after: null, limit: 100 }],
-    ['admin-cosmetics-list', { query: '', after: cosmetics[1].id, limit: 100 }],
-  ]);
+  assert.equal(requests.length, catalogueStart, 'category selection uses the loaded catalogue');
   assert.equal(cosmeticOption('weapon_finish_carbon').textContent, 'Carbono');
   assert.equal(cosmeticOption('profile_icon_origin'), undefined);
   byId('code-item').value = 'weapon_finish_carbon';

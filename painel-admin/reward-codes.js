@@ -4,13 +4,14 @@
   const panel = document.getElementById('panel-reward-codes');
   if (!panel) return;
 
-  const api = window.InvoxBackend;
+  const { categories, request, find, load, dateText, toInputTime, toServerTime } = window.AdminCatalog;
   const byId = name => document.getElementById('reward-' + name);
   const form = byId('code-form');
   const heading = byId('form-heading');
   const codeInput = byId('code-value');
   const coinsInput = byId('code-coins');
   const cosmeticsField = byId('code-cosmetics');
+  const itemQuery = byId('code-query');
   const categoryInput = byId('code-category');
   const itemInput = byId('code-item');
   const allItemsInput = byId('code-all-items');
@@ -36,21 +37,7 @@
   const historyClose = byId('history-close');
   const codePattern = /^[A-Z0-9][A-Z0-9_-]{3,31}$/;
   const pageSize = 25;
-  const catalogPageSize = 100;
-  const categories = {
-    all: 'Todas as categorias', outfits: 'Conjuntos', profile_icon: 'Ícones de jogador', profile_banner: 'Banners',
-    weapon_finish: 'Texturas de arma', knife_shape: 'Modelos de faca', shirt: 'Parte de cima', outer: 'Sobreposição',
-    pants: 'Parte de baixo', shoes: 'Calçados', back: 'Costas', head: 'Cabeça', face: 'Rosto', ears: 'Orelhas',
-  };
-
-  const timeZone = 'America/Sao_Paulo';
-  const timeLabel = new Intl.DateTimeFormat('pt-BR', { timeZone, dateStyle: 'short', timeStyle: 'short' });
-  const inputTime = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
   const numbers = new Intl.NumberFormat('pt-BR');
-  const names = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 
   let authorized = Boolean(window.AdminUI?.lastState);
   let codes = new Map();
@@ -62,9 +49,8 @@
   let loaded = false;
   let catalogRequest = null;
   let catalogReady = false;
+  let catalogError = '';
   const catalogItems = new Map();
-
-  const request = (action, data) => api.request(action, data, { admin: true });
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -105,8 +91,7 @@
 
   function renderItemOptions(selectedId = itemInput.value) {
     const category = categoryInput.value;
-    const entries = [...catalogItems.values()].filter(item => category === 'all' || item.slot === category);
-    entries.sort((a, b) => names.compare(a.name, b.name) || names.compare(a.id, b.id));
+    const entries = find(catalogItems.values(), category, itemQuery.value);
     const options = [option('', 'Nenhum cosmético')];
     if (selectedId && !entries.some(item => item.id === selectedId)) {
       const selected = catalogItems.get(selectedId);
@@ -114,47 +99,55 @@
     }
     itemInput.replaceChildren(...options, ...entries.map(item => itemOption(item, category === 'all')));
     itemInput.value = selectedId;
-    if (catalogReady) message(catalogStatus, category && !entries.length ? 'Nenhum cosmético nesta categoria.' : '');
+    if (catalogError) {
+      message(catalogStatus, catalogError, 'error');
+    } else if (!catalogReady) {
+      message(catalogStatus, 'Carregando catálogo…');
+    } else if (!entries.length) {
+      message(catalogStatus, 'Nenhum item encontrado. Altere a busca ou a categoria.');
+    } else {
+      const total = entries.filter(itemEligible).length;
+      message(catalogStatus, `${total} de ${entries.length} ${entries.length === 1 ? 'item disponível' : 'itens disponíveis'} para resgate. Itens iniciais já estão liberados nas contas.`);
+    }
   }
 
   function selectCategory() {
     renderItemOptions();
     setLoadingState();
-    if (categoryInput.value) return loadCatalog();
+    if (!catalogReady && !catalogError) return loadCatalog();
   }
 
   async function loadCatalog() {
-    if (!authorized || catalogReady || catalogRequest || allItemsInput.checked) return;
+    if (!authorized || panel.hidden || catalogReady || catalogRequest || allItemsInput.checked) return;
     const task = {};
     catalogRequest = task;
+    catalogError = '';
     catalogRetry.hidden = true;
     setLoadingState();
     message(catalogStatus, 'Carregando catálogo…');
     const items = new Map();
-    const visited = new Set();
-    let after = null;
-    let revision = null;
     try {
-      do {
-        const result = await request('admin-cosmetics-list', { query: '', after, limit: catalogPageSize });
-        if (catalogRequest !== task) return;
-        if (!Array.isArray(result.items) || visited.has(result.nextCursor) ||
-            (after !== null && result.catalogRevision !== revision)) {
-          throw new Error('O catálogo mudou durante a consulta. Tente novamente.');
-        }
-        for (const item of result.items) items.set(item.id, item);
-        revision = result.catalogRevision;
-        after = result.nextCursor || null;
-        if (after) visited.add(after);
-      } while (after);
-      catalogItems.clear();
-      for (const [id, item] of items) catalogItems.set(id, item);
+      await load({
+        current: () => catalogRequest === task,
+        page: rows => {
+          for (const item of rows) items.set(item.id, item);
+          catalogItems.clear();
+          for (const [id, item] of items) catalogItems.set(id, item);
+          renderItemOptions();
+          setLoadingState();
+        },
+      });
+      if (catalogRequest !== task) return;
       catalogReady = true;
+      catalogRetry.textContent = 'Atualizar catálogo';
+      catalogRetry.hidden = false;
       renderItemOptions();
       renderCodes();
     } catch (error) {
       if (catalogRequest === task) {
-        message(catalogStatus, error.message || 'Não foi possível consultar o catálogo.', 'error');
+        catalogError = error.message || 'Não foi possível consultar o catálogo.';
+        renderItemOptions();
+        catalogRetry.textContent = 'Tentar novamente';
         catalogRetry.hidden = false;
       }
     } finally {
@@ -163,29 +156,6 @@
         setLoadingState();
       }
     }
-  }
-
-  function dateText(value) {
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? timeLabel.format(parsed) : '—';
-  }
-
-  function toInputTime(timestamp) {
-    if (!Number.isFinite(timestamp)) return '';
-    const parts = Object.fromEntries(inputTime.formatToParts(timestamp).map(({type,value}) => [type, value]));
-    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-  }
-
-  function toServerTime(value) {
-    // The form uses Brasília time, even when the browser is set to another zone.
-    const wallClock = Date.parse(value + ':00Z');
-    if (!Number.isFinite(wallClock)) return null;
-    let instant = wallClock;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (toInputTime(instant) === value) return new Date(instant).toISOString();
-      instant += wallClock - Date.parse(toInputTime(instant) + ':00Z');
-    }
-    return toInputTime(instant) === value ? new Date(instant).toISOString() : null;
   }
 
   function rewardText(row) {
@@ -215,8 +185,8 @@
       control.disabled = Boolean(saveRequest);
     }
     cosmeticsField.disabled = Boolean(saveRequest) || allItemsInput.checked;
-    categoryInput.disabled = cosmeticsField.disabled;
-    itemInput.disabled = cosmeticsField.disabled || !catalogReady || (!categoryInput.value && !itemInput.value);
+    categoryInput.disabled = itemQuery.disabled = cosmeticsField.disabled;
+    itemInput.disabled = cosmeticsField.disabled || (!catalogReady && !catalogItems.size && !itemInput.value);
     catalogRetry.disabled = cosmeticsField.disabled || Boolean(catalogRequest);
     form.setAttribute('aria-busy', String(Boolean(saveRequest)));
     panel.setAttribute('aria-busy', String(Boolean(listRequest)));
@@ -290,7 +260,8 @@
     coinsInput.value = row?.coins ?? 0;
     allItemsInput.checked = row?.allItems === true;
     const itemId = row?.itemId || '';
-    categoryInput.value = itemId ? catalogItems.get(itemId)?.slot || 'all' : '';
+    categoryInput.value = itemId ? catalogItems.get(itemId)?.slot || 'all' : 'all';
+    itemQuery.value = '';
     renderItemOptions(itemId);
     if (itemId) loadCatalog();
     expiryInput.value = toInputTime(Date.parse(row?.expiresAt));
@@ -368,7 +339,8 @@
         if (error.code === 'item_unavailable') {
           catalogReady = false;
           catalogRetry.hidden = false;
-          message(catalogStatus, 'O item mudou no catálogo. Atualize a lista.', 'error');
+          catalogError = 'O item mudou no catálogo. Atualize a lista.';
+          renderItemOptions();
         }
         const copy = error.code === 'code_conflict' ? 'Esse código já existe. Atualize a lista para conferir.'
           : error.code === 'item_unavailable' ? 'Escolha um cosmético ativo que possa ser concedido.'
@@ -439,13 +411,18 @@
     if (authorized && !panel.hidden && view?.trigger?.isConnected) view.trigger.focus();
   }
 
-  categoryInput.append(...Object.entries(categories).map(([value, label]) => option(value, label)));
+  categoryInput.replaceChildren(...Object.entries(categories).map(([value, label]) => option(value, label)));
+  categoryInput.value = 'all';
   categoryInput.addEventListener('change', selectCategory);
+  itemQuery.addEventListener('input', () => renderItemOptions());
   allItemsInput.addEventListener('change', () => {
     setLoadingState();
-    if (!allItemsInput.checked && categoryInput.value) return loadCatalog();
+    if (!allItemsInput.checked) return loadCatalog();
   });
-  catalogRetry.addEventListener('click', loadCatalog);
+  catalogRetry.addEventListener('click', () => {
+    catalogReady = false;
+    return loadCatalog();
+  });
   form.addEventListener('submit', saveCode);
   cancel.addEventListener('click', () => { selectCode(); codeInput.focus(); });
   refresh.addEventListener('click', () => loadCodes());
@@ -457,10 +434,9 @@
   document.addEventListener('invox:panel-change', event => {
     if (event.detail.panel === 'reward-codes') {
       if (!loaded) loadCodes();
-      if (categoryInput.value) loadCatalog();
+      loadCatalog();
     } else {
       catalogRequest = null;
-      catalogReady = false;
       clearHistory();
     }
   });
@@ -468,7 +444,7 @@
     authorized = true;
     if (!panel.hidden) {
       if (!loaded) loadCodes();
-      if (categoryInput.value) loadCatalog();
+      loadCatalog();
     }
   });
   document.addEventListener('invox:admin-clear', () => {
@@ -476,7 +452,7 @@
     catalogItems.clear();
     catalogReady = false;
     catalogRetry.hidden = true;
-    message(catalogStatus, '');
+    catalogError = '';
     selectCode();
     authorized = loaded = false;
     nextCursor = null;
@@ -484,7 +460,16 @@
     clearHistory();
     message(listStatus, '');
     renderCodes();
+    message(catalogStatus, '');
     setLoadingState();
   });
-  if (authorized && !panel.hidden) loadCodes();
+  document.addEventListener('invox:catalogue-changed', () => {
+    catalogReady = false;
+    catalogRequest = null;
+    loadCatalog();
+  });
+  if (authorized && !panel.hidden) {
+    loadCodes();
+    loadCatalog();
+  }
 })();

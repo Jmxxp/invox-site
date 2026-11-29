@@ -1,0 +1,99 @@
+.commerce {
+  --commerce-surface: #171023;
+  --commerce-border: #b895cc29;
+  --commerce-muted: #c1adc9;
+  --commerce-accent: #df9ffd;
+}
+.commerce-bar, .commerce-heading, .commerce-nav, .commerce-pager, .commerce-line, .commerce-schedule-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.commerce-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: linear-gradient(112deg, #2b193c, #1a1226 72%);
+  padding: 12px;
+}
+.commerce-nav { flex-wrap: wrap; }
+.commerce-nav .button { padding-inline: 12px; min-height: 40px; }
+.commerce-nav .button[aria-pressed='true'] {
+  background: linear-gradient(155deg, #74389a, #44205f);
+  color: #fff4ff;
+  border-color: #be74e4;
+}
+.commerce-nav i, .commerce-content .settings-card-heading > i { color: var(--commerce-accent); }
+.commerce-content { margin-top: 14px; min-width: 0; }
+.commerce-content h2, .commerce-dialog h2 { font-size: 17px; margin: 0; }
+.commerce-heading { justify-content: space-between; flex-wrap: wrap; }
+.commerce-heading .field-hint { margin-top: 4px; }
+.commerce-filters, .commerce-two, .commerce-add-item {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+.commerce-filters { grid-template-columns: minmax(156px, 1fr) minmax(200px, 2fr) minmax(140px, 1fr); }
+.commerce-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.commerce-add-item { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.commerce .field-group { min-width: 0; }
+.commerce :is(select, input) { width: 100%; min-width: 0; color-scheme: dark; }
+.commerce select { text-overflow: ellipsis; }
+.commerce .button { min-height: 36px; }
+.commerce :is(.field-hint, .settings-card-heading p) { color: var(--commerce-muted); }
+.commerce-columns { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px; }
+.commerce-list { display: grid; gap: 7px; margin: 12px 0; padding: 0; list-style: none; }
+.commerce-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  background: var(--commerce-surface);
+  border: 1px solid var(--commerce-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.commerce-row strong { font-size: 13px; display: block; overflow-wrap: anywhere; }
+.commerce-row small { display: block; color: var(--commerce-muted); font-size: 11px; margin-top: 4px; overflow-wrap: anywhere; }
+.commerce-row[data-edited='true'] { background: #2b193a; border-color: #a861d0; }
+.commerce-line { flex-wrap: wrap; justify-content: flex-end; }
+.commerce-price { color: #f6d491; font-weight: 650; font-size: 12px; }
+.commerce-pager { justify-content: flex-end; text-align: center; flex-wrap: wrap; }
+.commerce-schedule-help { flex-wrap: wrap; justify-content: space-between; }
+.commerce-daily { max-width: 720px; }
+.commerce-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  padding-block: 9px;
+  cursor: pointer;
+}
+.commerce-toggle input { width: 16px; height: 16px; min-width: 16px; accent-color: #c26dee; }
+.commerce-selected { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 10px 0 17px; list-style: none; }
+.commerce-selected li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  border: 1px solid #aa6ccd80;
+  border-radius: 7px;
+  background: #2c1940;
+  padding: 3px 5px 3px 8px;
+  font-size: 12px;
+}
+.commerce-selected li .button { min-height: 28px; min-width: 28px; padding: 0; }
+.commerce-dialog { width: min(590px, calc(100vw - 28px)); overflow-y: auto; overscroll-behavior: contain; }
+.commerce-editor { border-top: 1px solid var(--commerce-border); padding-top: 14px; margin-top: 14px; }
+.commerce-editor h3 { margin: 0 0 10px; font-size: 14px; }
+.commerce-editor .settings-actions, .commerce-content .settings-actions { justify-content: flex-end; }
+@media (max-width: 1150px) { .commerce-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 660px) {
+  .commerce-filters, .commerce-two { grid-template-columns: minmax(0, 1fr); }
+  .commerce-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .commerce-nav .button { justify-content: start; }
+  .commerce-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .commerce-row .commerce-line { grid-row: 2; justify-content: start; }
+  .commerce-row > button { grid-area: 1 / 2 / 3 / 3; }
+}
