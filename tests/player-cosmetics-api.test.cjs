@@ -1,25 +1,13 @@
 const assert = require('node:assert/strict');
-const { webcrypto } = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const apiPath = path.resolve(__dirname, '../supabase/functions/invox-api/index.ts');
-const source = fs.readFileSync(apiPath, 'utf8').replace(/^import .*;\r?\n/, '').replace(/export /g, '');
-const runtime = { crypto: webcrypto, Request, Response, Headers, URL, TextEncoder, TextDecoder, Uint8Array, btoa, atob };
-vm.runInNewContext(source + '\nglobalThis.createApi = createHandler;', runtime);
+const { createApi, epicFixture, EPIC_SUBJECT } = require('./epic-identity-fixture.cjs');
 
 const playerId = '10000000-0000-4000-8000-000000000001';
 const adminId = '10000000-0000-4000-8000-000000000002';
 const otherId = '10000000-0000-4000-8000-000000000003';
 const grantId = '10000000-0000-4000-8000-000000000004';
 const revokeId = '10000000-0000-4000-8000-000000000005';
-const anonymousId = '10000000-0000-4000-8000-000000000006';
 const issuedAt = '2026-11-28T15:00:00.000Z';
-const token = (method, label) => `${label}.${Buffer.from(JSON.stringify({ sub: otherId, amr: [{ method }] })).toString('base64url')}.signature`;
-const oauth = token('oauth', 'oauth');
-const password = token('password', 'password');
-const anonymous = token('oauth', 'anonymous');
+const oldGoogle = `fixture.${Buffer.from(JSON.stringify({ sub: playerId, amr: [{ method: 'oauth' }] })).toString('base64url')}.signature`;
 
 const itemId = 'weapon_finish_test';
 const starterId = 'invox_wear_starter_head';
@@ -29,23 +17,24 @@ const cosmetic = {id:itemId, nativeId:itemId, slot:'weapon_finish', rarity:'rare
 const hidden = {id:hiddenId, nativeId:hiddenId, slot:'knife_shape', rarity:'epic', source:'event', name:'Faca de teste', active:false};
 
 function fixture() {
+  const epic = epicFixture();
+  const epicToken = epic.token();
   const items = [starter, cosmetic, hidden].map(item => ({...item}));
   const owned = new Set([hiddenId]);
   const events = new Map();
   const calls = [];
   const failure = (code, message = 'detalhe interno não exibido') => ({ error:{ code, message } });
-  const controls = {status:'active', revision:4, inventory:2, authAvailable:true, malformed:false, limited:false};
+  const controls = {status:'active', revision:4, inventory:2, registered:true, malformed:false, limited:false};
   const player = {id:playerId, email:'hidden@example.test', email_confirmed_at:issuedAt, user_metadata:{admin:true}};
   const admin = {id:adminId, email:'admin@example.test', email_confirmed_at:issuedAt};
-  const anonymousUser = {id:anonymousId, is_anonymous:true};
-  const sessions = new Map([[oauth, player], [password, player], [anonymous, anonymousUser], ['admin', admin]]);
-  const handler = runtime.createApi({
+  const sessions = new Map([[oldGoogle, player], ['admin', admin]]);
+  const handler = createApi({
+    ...epic.dependencies,
     rateSecret:'cosmetics-fixture',
     service:{
       auth:{
         async getUser(value) {
           calls.push(['auth', null]);
-          if (!controls.authAvailable) return {error:{status:503}};
           return sessions.has(value) ? {data:{user:sessions.get(value)}} : {error:{status:401, code:'bad_jwt'}};
         },
       },
@@ -64,6 +53,11 @@ function fixture() {
       async rpc(name, args) {
         calls.push([name, args]);
         if (name === 'invox_take_rate_limit') return {data:!controls.limited};
+        if (name === 'invox_epic_player_id') {
+          assert.deepEqual(Object.keys(args), ['p_epic_account_id']);
+          assert.equal(args.p_epic_account_id, EPIC_SUBJECT);
+          return {data:controls.registered ? playerId : null};
+        }
         if (name === 'invox_player_cosmetics_snapshot') {
           assert.equal(args.p_user_id, playerId, 'Use only Auth-verified player ID');
           if (controls.status !== 'active') return {data:{status:controls.status}};
@@ -110,7 +104,7 @@ function fixture() {
       },
     },
   });
-  async function post(action, details = {}, authToken = oauth) {
+  async function post(action, details = {}, authToken = epicToken) {
     const response = await handler(new Request('https://example.test/functions/v1/invox-api', {
       method:'POST', headers:{'Content-Type':'application/json', ...(authToken ? {Authorization:`Bearer ${authToken}`} : {})},
       body:JSON.stringify({action, ...details}),
@@ -118,7 +112,7 @@ function fixture() {
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     return {status:response.status, body:await response.json(), retryAfter:response.headers.get('Retry-After')};
   }
-  return {post, calls, controls};
+  return {post, calls, controls, epicToken};
 }
 
 async function error(request, status, code) {
@@ -130,7 +124,7 @@ async function error(request, status, code) {
 }
 
 module.exports = (async () => {
-  const {post, calls, controls} = fixture();
+  const {post, calls, controls, epicToken} = fixture();
   const snapshot = (body, auth) => post('player-cosmetics', body, auth);
   const catalogue = (body, auth = 'admin') => post('admin-cosmetics-list', body, auth);
   const inventory = (id = playerId, auth = 'admin') => post('admin-player-cosmetics', {playerId:id}, auth);
@@ -139,23 +133,25 @@ module.exports = (async () => {
 
   await error(snapshot({}, null), 401, 'invalid_session');
   await error(snapshot({playerId:otherId}), 400, 'invalid_input');
+  await error(snapshot({epicAccountId:EPIC_SUBJECT}), 400, 'invalid_input');
   for (const bad of [-1, 1.5, '4', Number.MAX_SAFE_INTEGER + 1]) {
     await error(snapshot({catalogRevision:bad}), 400, 'invalid_input');
     await error(snapshot({inventoryRevision:bad}), 400, 'invalid_input');
   }
   assert.equal(calls.length, 0, 'Invalid requests never reach the backend');
-  await error(snapshot({}, password), 403, 'google_required');
-  await error(snapshot({}, anonymous), 401, 'invalid_session');
-  controls.authAvailable = false;
-  await error(snapshot({}), 503, 'offline');
-  controls.authAvailable = true;
+  await error(snapshot({}, oldGoogle), 401, 'invalid_session');
+  await error(snapshot({}, 'admin'), 401, 'invalid_session');
+  controls.registered = false;
+  await error(snapshot({}), 409, 'account_not_initialized');
+  assert.equal(calls.filter(([method]) => method === 'invox_player_cosmetics_snapshot').length, 0);
+  controls.registered = true;
   controls.limited = true;
   assert.equal((await error(snapshot({}), 429, 'rate_limited')).retryAfter, '60');
   controls.limited = false;
   controls.status = 'banned';
   await error(snapshot({catalogRevision:4, inventoryRevision:2}), 403, 'account_banned');
-  controls.status = 'google_required';
-  await error(snapshot({}), 403, 'google_required');
+  controls.status = 'unexpected';
+  await error(snapshot({}), 503, 'offline');
   controls.status = 'active';
   controls.malformed = true;
   await error(snapshot({}), 503, 'offline');
@@ -166,10 +162,11 @@ module.exports = (async () => {
   assert.deepEqual((await snapshot({catalogRevision:3, inventoryRevision:2})).body, {catalogRevision:4, inventoryRevision:2, items:[starter, cosmetic, hidden]});
   assert.deepEqual((await snapshot({catalogRevision:4, inventoryRevision:0})).body, {catalogRevision:4, inventoryRevision:2, ownedItemIds:[hiddenId]});
 
-  await error(catalogue({}, oauth), 403, 'forbidden');
-  await error(inventory(playerId, oauth), 403, 'forbidden');
-  await error(set({owned:true}, oauth), 403, 'forbidden');
-  await error(edit({}, oauth), 403, 'forbidden');
+  await error(catalogue({}, oldGoogle), 403, 'forbidden');
+  await error(inventory(playerId, oldGoogle), 403, 'forbidden');
+  await error(set({owned:true}, oldGoogle), 403, 'forbidden');
+  await error(edit({}, oldGoogle), 403, 'forbidden');
+  await error(catalogue({}, epicToken), 401, 'unauthorized');
   await error(catalogue({limit:101}), 400, 'invalid_input');
   await error(catalogue({after:'../catalog'}), 400, 'invalid_input');
   await error(catalogue({query:'a'.repeat(81)}), 400, 'invalid_input');

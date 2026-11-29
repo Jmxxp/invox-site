@@ -29,6 +29,14 @@ const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'fac
 const COSMETIC_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 const COSMETIC_SOURCES = ['starter', 'store', 'achievement', 'event'];
 const MAX_COSMETICS = 2048;
+const EPIC_ISSUER = 'https://api.epicgames.dev/epic/oauth/v2';
+const EPIC_JWKS = `${EPIC_ISSUER}/.well-known/jwks.json`;
+const EPIC_ACCOUNT_ID = /^[a-f0-9]{32}$/;
+const EPIC_KEY_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const EPIC_JWKS_TTL_MS = 10 * 60 * 1000;
+const EPIC_JWKS_REFRESH_MS = 15000;
+const EPIC_JWKS_TIMEOUT_MS = 4000;
+const EPIC_CLOCK_SKEW_SECONDS = 30;
 
 const SAFE_FAULTS = new WeakSet();
 function fault(code, message, status = 400) {
@@ -38,8 +46,7 @@ function fault(code, message, status = 400) {
 }
 function unavailable() { return fault('offline', 'Serviço temporariamente indisponível. Tente novamente.', 503); }
 function invalidInput() { return fault('invalid_input', 'Confira os dados informados e tente novamente.'); }
-function invalidPlayerSession() { return fault('invalid_session', 'Sua sessão expirou. Entre novamente com o Google.', 401); }
-function googleRequired() { return fault('google_required', 'Entre com o Google para acessar sua conta no INVOX.', 403); }
+function invalidPlayerSession() { return fault('invalid_session', 'A sessão Epic não pôde ser validada. Entre novamente com a Epic Games.', 401); }
 function resultData(result) { if (result.error || result.data == null) throw unavailable(); return result.data; }
 function bearerToken(request) { return /^Bearer ([^\s]{1,16384})$/i.exec(request.headers.get('authorization') || '')?.[1]; }
 function base64url(bytes) { return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); }
@@ -147,6 +154,86 @@ export function createBoundedFetch(fetchImplementation = globalThis.fetch, timeo
     return fetchImplementation(input, { ...init, signal: inherited ? AbortSignal.any([inherited, deadline]) : deadline });
   };
 }
+function epicJson(segment) {
+  const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(unbase64url(segment)));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidPlayerSession();
+  return value;
+}
+
+function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
+  const audiences = new Set((typeof clientIds === 'string' ? clientIds.split(',') : [])
+    .map(id => id.trim()).filter(id => /^[A-Za-z0-9_-]{1,256}$/.test(id)));
+  let keys = new Map();
+  let freshUntil = 0;
+  let nextRefresh = 0;
+  let refreshFailed = false;
+  let refreshing;
+
+  async function refresh(at) {
+    const signal = AbortSignal.timeout(EPIC_JWKS_TIMEOUT_MS);
+    const response = await fetchJwks(EPIC_JWKS, { signal, redirect: 'error', headers: { Accept: 'application/json' } });
+    if (!response.ok) throw unavailable();
+    const document = await readBody({ headers: response.headers, body: response.body, signal }, EPIC_JWKS_TIMEOUT_MS);
+    if (!Array.isArray(document.keys) || document.keys.length < 1 || document.keys.length > 16) throw unavailable();
+    const next = new Map();
+    for (const jwk of document.keys) {
+      if (jwk?.kty !== 'RSA' || jwk.alg !== 'RS256' || typeof jwk.kid !== 'string' || !EPIC_KEY_ID.test(jwk.kid)
+        || (jwk.use !== undefined && jwk.use !== 'sig')) continue;
+      if (typeof jwk.n !== 'string' || !/^[A-Za-z0-9_-]{342,684}$/.test(jwk.n)
+        || typeof jwk.e !== 'string' || !/^[A-Za-z0-9_-]{1,16}$/.test(jwk.e) || next.has(jwk.kid)) throw unavailable();
+      const key = await cryptography.subtle.importKey('jwk', {
+        kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256',
+      }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+      next.set(jwk.kid, key);
+    }
+    if (!next.size) throw unavailable();
+    keys = next;
+    freshUntil = at + EPIC_JWKS_TTL_MS;
+  }
+
+  async function getKey(kid, at) {
+    if (at < freshUntil && keys.has(kid)) return keys.get(kid);
+    if (!refreshing && at >= nextRefresh) {
+      nextRefresh = at + EPIC_JWKS_REFRESH_MS;
+      refreshing = refresh(at).then(() => { refreshFailed = false; })
+        .catch(() => { refreshFailed = true; throw unavailable(); })
+        .finally(() => { refreshing = undefined; });
+    }
+    if (refreshing) await refreshing;
+    if (refreshFailed || at >= freshUntil) throw unavailable();
+    return keys.get(kid);
+  }
+
+  return async token => {
+    if (!token || !/^[A-Za-z0-9_-]{1,1024}\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{1,1024}$/.test(token)) throw invalidPlayerSession();
+    if (!audiences.size) throw unavailable();
+    const [protectedHeader, payload, signature] = token.split('.');
+    let header, claims, signatureBytes;
+    try {
+      header = epicJson(protectedHeader);
+      claims = epicJson(payload);
+      signatureBytes = unbase64url(signature);
+    } catch { throw invalidPlayerSession(); }
+    const at = Date.parse(now());
+    const nowSeconds = Math.floor(at / 1000);
+    if (!Number.isFinite(at)) throw unavailable();
+    if (header.alg !== 'RS256' || header.t !== 'id_token' || typeof header.kid !== 'string' || !EPIC_KEY_ID.test(header.kid)
+      || header.crit !== undefined || (header.b64 !== undefined && header.b64 !== true)
+      || claims.iss !== EPIC_ISSUER || !audiences.has(claims.aud) || typeof claims.sub !== 'string' || !EPIC_ACCOUNT_ID.test(claims.sub)
+      || !Number.isSafeInteger(claims.iat) || claims.iat < 1 || claims.iat > nowSeconds + EPIC_CLOCK_SKEW_SECONDS
+      || !Number.isSafeInteger(claims.exp) || claims.exp <= nowSeconds || claims.exp <= claims.iat
+      || (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > nowSeconds + EPIC_CLOCK_SKEW_SECONDS
+        || claims.nbf >= claims.exp))) throw invalidPlayerSession();
+    const key = await getKey(header.kid, at);
+    if (!key || !await cryptography.subtle.verify('RSASSA-PKCS1-v1_5', key, signatureBytes, new TextEncoder().encode(`${protectedHeader}.${payload}`))) throw invalidPlayerSession();
+    // The account RPC normalizes and bounds names. Remove byte sequences
+    // that PostgreSQL JSON cannot accept before passing the signed claim.
+    const displayName = typeof claims.dn === 'string'
+      ? claims.dn.slice(0, 320).replace(/[\x00\uD800-\uDFFF]/gu, '') || null : null;
+    return { epicAccountId: claims.sub, displayName };
+  };
+}
+
 function fileManifest(value, requirePath = true, uploadLimitBytes = DEFAULT_UPLOAD_LIMIT) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !PLATFORMS.includes(value.platform)) throw invalidInput();
   const { platform, fileName, size, path } = value;
@@ -219,6 +306,7 @@ export function createHandler(dependencies) {
   const cryptography = dependencies.crypto || globalThis.crypto;
   const now = dependencies.now || (() => new Date().toISOString());
   const uuid = dependencies.randomUUID || (() => cryptography.randomUUID());
+  const verifyEpic = createEpicVerifier(dependencies.epicClientIds, cryptography, dependencies.fetchEpicJwks || globalThis.fetch, now);
   function signedStorageURL(value, upload = false, bucket = BUCKET) {
     try {
       const url = new URL(value);
@@ -458,44 +546,34 @@ export function createHandler(dependencies) {
     return lookupAdmin(result.data.user);
   }
   async function authenticatePlayer(request, scope) {
-    const token = bearerToken(request);
-    if (!token || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw invalidPlayerSession();
+    const identity = await verifyEpic(bearerToken(request));
     await rateLimit(request, scope, 60, 120);
-    const result = await service.auth.getUser(token);
-    if (result.error) {
-      if ([401, 403].includes(result.error.status) || ['bad_jwt', 'session_not_found', 'user_not_found'].includes(result.error.code)) throw invalidPlayerSession();
-      throw unavailable();
-    }
-    const user = result.data?.user;
-    if (typeof user?.id !== 'string' || !UUID.test(user.id) || user.is_anonymous) throw invalidPlayerSession();
-    // Supabase Auth has verified the token. AMR proves this session used OAuth;
-    // the database separately checks the user's linked Google identity.
-    let methods;
-    try { methods = JSON.parse(new TextDecoder().decode(unbase64url(token.split('.')[1]))).amr; }
-    catch { throw invalidPlayerSession(); }
-    if (!Array.isArray(methods) || !methods.some(method => method === 'oauth' || method?.method === 'oauth')) throw googleRequired();
-    return user.id;
+    return identity;
   }
   function requireActivePlayer(result) {
     if (result.status === 'banned') throw fault('account_banned', 'Esta conta está banida do INVOX.', 403);
-    if (result.status === 'google_required') throw googleRequired();
     if (result.status !== 'active') throw unavailable();
   }
   async function playerBootstrap(request, body) {
     if (Object.keys(body).length !== 1) throw invalidInput();
-    const userId = await authenticatePlayer(request, 'player_bootstrap');
-    const profile = resultData(await service.rpc('invox_player_bootstrap', { p_user_id: userId }));
+    const { epicAccountId, displayName } = await authenticatePlayer(request, 'player_bootstrap');
+    const profile = resultData(await service.rpc('invox_epic_player_bootstrap', {
+      p_epic_account_id: epicAccountId, p_display_name: displayName,
+    }));
     requireActivePlayer(profile);
-    const account = playerOutput(profile.account);
-    if (account.id !== userId) throw unavailable();
-    return { account };
+    return { account: playerOutput(profile.account) };
   }
   async function playerCosmetics(request, body) {
     const { catalogRevision = null, inventoryRevision = null } = body;
     if (unexpectedFields(body, ['catalogRevision', 'inventoryRevision'])
       || (catalogRevision !== null && !validRevision(catalogRevision))
       || (inventoryRevision !== null && !validRevision(inventoryRevision))) throw invalidInput();
-    const userId = await authenticatePlayer(request, 'player_cosmetics');
+    const { epicAccountId } = await authenticatePlayer(request, 'player_cosmetics');
+    const lookup = await service.rpc('invox_epic_player_id', { p_epic_account_id: epicAccountId });
+    if (lookup.error) throw unavailable();
+    const userId = lookup.data;
+    if (userId === null) throw fault('account_not_initialized', 'Sincronize sua conta Epic antes de abrir o inventário.', 409);
+    if (typeof userId !== 'string' || !UUID.test(userId)) throw unavailable();
     const data = resultData(await service.rpc('invox_player_cosmetics_snapshot', {
       p_user_id: userId, p_catalog_revision: catalogRevision, p_inventory_revision: inventoryRevision,
     }));
@@ -1066,6 +1144,6 @@ if (typeof Deno !== 'undefined') {
     Deno.serve(createUnavailableHandler());
   } else {
     const service = createClient(url, serviceKey, options);
-    Deno.serve(createHandler({ service, rateSecret: serviceKey, accessCodeSecret: Deno.env.get('INVOX_ACCESS_CODE_SECRET') || serviceKey, storageOrigin: new URL(url).origin, publicCacheTtlMs: 2000, uploadLimitBytes, storageBudgetBytes, createAuthClient: () => createClient(url, anonKey, options) }));
+    Deno.serve(createHandler({ service, rateSecret: serviceKey, accessCodeSecret: Deno.env.get('INVOX_ACCESS_CODE_SECRET') || serviceKey, storageOrigin: new URL(url).origin, publicCacheTtlMs: 2000, uploadLimitBytes, storageBudgetBytes, epicClientIds: Deno.env.get('INVOX_EPIC_CLIENT_IDS'), createAuthClient: () => createClient(url, anonKey, options) }));
   }
 }
