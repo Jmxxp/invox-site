@@ -19,14 +19,16 @@
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
   <link rel="stylesheet" href="players.css?v=20261128-player-accounts">
   <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
+  <link rel="stylesheet" href="reward-codes.css?v=20261129">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
   <script defer src="../site-oficial/shared/invox-client.js?v=20261128-player-cosmetics"></script>
-  <script defer src="admin.js?v=20261128-player-accounts"></script>
+  <script defer src="admin.js?v=20261129-reward-codes"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
   <script defer src="players.js?v=20261128-player-accounts"></script>
   <script defer src="player-inventory.js?v=20261128-player-cosmetics"></script>
+  <script defer src="reward-codes.js?v=20261129"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
   <script defer src="settings.js?v=20261117-multipart-recovery-resume"></script>
@@ -56,6 +58,7 @@
       <nav class="admin-nav" aria-label="Áreas do painel">
         <button class="nav-item is-active" data-panel="analytics" aria-current="page"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Análises</span></button>
         <button class="nav-item" data-panel="players"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Jogadores</span></button>
+        <button class="nav-item" data-panel="reward-codes"><i class="fa-solid fa-gift" aria-hidden="true"></i><span>Códigos de recompensa</span></button>
         <button class="nav-item" data-panel="feedback"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Feedbacks</span><span class="nav-badge" id="sidebar-new-count">0</span></button>
         <button class="nav-item" data-panel="announcements"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Recados no jogo</span></button>
         <button class="nav-item" data-panel="access"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Acesso ao site</span></button>
@@ -165,6 +168,52 @@
                 <ul class="cosmetic-list" id="cosmetic-results" aria-label="Resultados do catálogo"></ul>
                 <button class="button button-ghost button-small" id="cosmetic-more" type="button" hidden>Carregar mais</button>
               </div>
+            </div>
+          </dialog>
+        </section>
+
+        <section id="panel-reward-codes" class="admin-panel" aria-labelledby="reward-codes-heading" hidden>
+          <div class="reward-workspace">
+            <form id="reward-code-form" class="settings-card reward-code-form" aria-labelledby="reward-form-heading">
+              <div class="settings-card-heading"><i class="fa-solid fa-gift" aria-hidden="true"></i><div><h2 id="reward-form-heading">Criar código</h2><p>Cada conta pode resgatar o mesmo código uma vez.</p></div></div>
+              <div class="field-group">
+                <label for="reward-code-value">Código</label>
+                <input id="reward-code-value" type="text" maxlength="32" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="reward-code-format" placeholder="Ex.: INVOX-BOASVINDAS">
+                <span id="reward-code-format" class="field-hint">De 4 a 32 caracteres. Use letras, números, hífen ou sublinhado e comece por uma letra ou um número.</span>
+              </div>
+              <div class="reward-code-fields">
+                <div class="field-group"><label for="reward-code-coins">Moedas por resgate</label><input id="reward-code-coins" type="number" min="0" max="1000000" step="1" value="0" required inputmode="numeric"></div>
+                <div class="field-group"><label for="reward-code-item">ID do cosmético <span class="field-hint">(opcional)</span></label><input id="reward-code-item" type="text" maxlength="96" autocomplete="off" spellcheck="false" placeholder="Ex.: weapon_finish_carbon"></div>
+                <div class="field-group"><label for="reward-code-expiry">Validade</label><input id="reward-code-expiry" type="datetime-local" aria-describedby="reward-code-expiry-hint"><span id="reward-code-expiry-hint" class="field-hint">Horário de Brasília. Deixe em branco para o código não expirar.</span></div>
+                <div class="field-group"><label for="reward-code-max">Limite total de usos</label><input id="reward-code-max" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ilimitado" aria-describedby="reward-code-max-hint"><span id="reward-code-max-hint" class="field-hint">Em branco, o código pode ser usado por qualquer número de contas.</span></div>
+              </div>
+              <label class="reward-code-toggle"><input id="reward-code-active" type="checkbox" checked><span><strong>Código ativo</strong><small>Pode ser resgatado enquanto estiver válido e dentro do limite.</small></span></label>
+              <p id="reward-form-status" class="reward-status" role="status" aria-live="polite"></p>
+              <div class="settings-actions reward-form-actions">
+                <button type="submit" id="reward-form-save" class="button button-primary"><i class="fa-solid fa-check" aria-hidden="true"></i><span id="reward-form-save-label">Criar código</span></button>
+                <button type="button" id="reward-form-cancel" class="button button-ghost" hidden>Cancelar edição</button>
+              </div>
+            </form>
+            <section class="settings-card reward-code-catalog" aria-labelledby="reward-codes-heading">
+              <header class="reward-heading">
+                <div><h2 id="reward-codes-heading">Códigos cadastrados</h2><p class="field-hint">Acompanhe a validade, os usos e quem já resgatou.</p></div>
+                <button type="button" id="reward-code-refresh" class="button button-ghost button-small"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>Atualizar códigos</button>
+              </header>
+              <p id="reward-list-status" class="reward-status" role="status" aria-live="polite"></p>
+              <ul id="reward-code-list" class="reward-code-list" aria-label="Códigos cadastrados"></ul>
+              <button type="button" id="reward-code-more" class="button button-ghost button-small" hidden>Carregar mais códigos</button>
+            </section>
+          </div>
+          <dialog id="reward-history" class="settings-card player-dialog reward-history" aria-labelledby="reward-history-heading">
+            <header class="reward-heading">
+              <div><h2 id="reward-history-heading">Histórico de resgates</h2><p id="reward-history-code" class="reward-history-code"></p></div>
+              <button type="button" id="reward-history-close" class="button button-ghost button-small" aria-label="Fechar histórico"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Fechar</button>
+            </header>
+            <p id="reward-history-status" class="reward-status" role="status" aria-live="polite"></p>
+            <ul id="reward-history-list" class="reward-code-list" aria-label="Jogadores que resgataram"></ul>
+            <div class="reward-history-actions">
+              <button type="button" id="reward-history-more" class="button button-ghost button-small" hidden>Carregar mais resgates</button>
+              <button type="button" id="reward-history-retry" class="button button-ghost button-small" hidden>Tentar novamente</button>
             </div>
           </dialog>
         </section>

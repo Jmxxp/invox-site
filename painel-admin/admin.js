@@ -3,6 +3,7 @@
   const pages = {
     analytics: ['O INVOX em números', 'Acompanhe os jogadores no jogo, as visualizações do site e os downloads por plataforma.', 'Análises'],
     players: ['Contas dos jogadores', 'Consulte os perfis e gerencie o acesso ao jogo.', 'Jogadores'],
+    'reward-codes': ['Códigos de recompensa', 'Crie códigos para usar no jogo e consulte os resgates.', 'Códigos de recompensa'],
     feedback: ['Mensagens da comunidade', 'Ajuda, feedback e sugestões do site e do jogo.', 'Mensagens'],
     announcements: ['Recados para os jogadores', 'Publique avisos que aparecem dentro do jogo.', 'Recados'],
     access: ['Acesso ao site', 'Prepare a visibilidade e o acesso da próxima publicação.', 'Acesso ao site'],
@@ -34,6 +35,8 @@
     document.title = `INVOX Admin — ${pages[key][2]}`;
     const communitySummary = document.getElementById('community-summary');
     if (communitySummary) communitySummary.hidden = key === 'analytics';
+    const pageRefresh = document.getElementById('refresh-admin');
+    if (pageRefresh) pageRefresh.hidden = key === 'reward-codes';
     closeSidebar(document.body.classList.contains('sidebar-open'));
     if (updateHash && location.hash !== `#${key}`) location.hash = key;
     document.dispatchEvent(new CustomEvent('invox:panel-change', { detail: { panel: key } }));

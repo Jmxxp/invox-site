@@ -29,6 +29,10 @@ const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'fac
 const COSMETIC_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 const COSMETIC_SOURCES = ['starter', 'store', 'achievement', 'event'];
 const MAX_COSMETICS = 2048;
+const REWARD_CODE = /^[A-Z0-9][A-Z0-9_-]{3,31}$/;
+const MAX_REWARD_COINS = 1000000;
+const MAX_PLAYER_COINS = 2000000000;
+const MAX_WISHLIST = 2048;
 const EPIC_ISSUERS = [
   'https://api.epicgames.dev/epic/oauth/v1',
   'https://api.epicgames.dev/epic/oauth/v2',
@@ -50,6 +54,38 @@ function unavailable() { return fault('offline', 'Serviço temporariamente indis
 function invalidInput() { return fault('invalid_input', 'Confira os dados informados e tente novamente.'); }
 function invalidPlayerSession() { return fault('invalid_session', 'A sessão Epic não pôde ser validada. Entre novamente com a Epic Games.', 401); }
 function resultData(result) { if (result.error || result.data == null) throw unavailable(); return result.data; }
+function normalizedRewardCode(value) {
+  if (typeof value !== 'string' || value.length > 96 || !/^[\x00-\x7f]+$/.test(value)) throw invalidInput();
+  const code = value.trim().toUpperCase();
+  if (!REWARD_CODE.test(code)) throw invalidInput();
+  return code;
+}
+function integerInRange(value, min, max) {
+  return Number.isSafeInteger(value) && value >= min && value <= max;
+}
+function optionalUuid(value) { return value === null || (typeof value === 'string' && UUID.test(value)); }
+function validTimestamp(value) {
+  return typeof value === 'string' && value.length <= 35 && Number.isFinite(Date.parse(value));
+}
+function playerStoreOutput(data) {
+  if (!integerInRange(data.coins, 0, MAX_PLAYER_COINS) || !integerInRange(data.level, 1, 2147483647)
+    || !Array.isArray(data.wishlist) || data.wishlist.length > MAX_WISHLIST
+    || !data.wishlist.every(validCosmeticId) || new Set(data.wishlist).size !== data.wishlist.length) throw unavailable();
+  return { coins: data.coins, level: data.level, wishlist: data.wishlist };
+}
+function rewardOutput(row) {
+  if (!integerInRange(row?.coins, 0, MAX_REWARD_COINS) || !(row.itemId === null || validCosmeticId(row.itemId))
+    || (row.coins === 0 && row.itemId === null)) throw unavailable();
+  return { coins: row.coins, itemId: row.itemId };
+}
+function rewardCodeOutput(row) {
+  if (typeof row?.id !== 'string' || !UUID.test(row.id) || typeof row.code !== 'string' || !REWARD_CODE.test(row.code)
+    || typeof row.active !== 'boolean' || !(row.expiresAt === null || validTimestamp(row.expiresAt))
+    || !(row.maxUses === null || integerInRange(row.maxUses, 1, 1000000))
+    || !integerInRange(row.uses, 0, row.maxUses ?? 2147483647) || !validTimestamp(row.createdAt)) throw unavailable();
+  return { id: row.id, code: row.code, ...rewardOutput(row), active: row.active,
+    expiresAt: row.expiresAt, maxUses: row.maxUses, uses: row.uses, createdAt: row.createdAt };
+}
 function bearerToken(request) { return /^Bearer ([^\s]{1,16384})$/i.exec(request.headers.get('authorization') || '')?.[1]; }
 function base64url(bytes) { return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); }
 function unbase64url(value) {
@@ -595,6 +631,95 @@ export function createHandler(dependencies) {
       ...(inventoryRevision !== data.inventoryRevision ? { ownedItemIds: ownedCosmetics(data.ownedItemIds) } : {}),
     };
   }
+  function storeFailure(status) {
+    switch (status) {
+      case 'account_not_initialized': return fault(status, 'Sincronize sua conta Epic antes de abrir a loja.', 409);
+      case 'banned': return fault('account_banned', 'Esta conta está banida do INVOX.', 403);
+      case 'wishlist_full': return fault(status, 'Sua lista de desejos está cheia.', 409);
+      case 'item_unavailable': return fault(status, 'Este item não está disponível.', 409);
+      case 'item_already_owned': return fault(status, 'Você já possui o item oferecido por este código.', 409);
+      case 'code_unavailable': return fault(status, 'Código indisponível. Confira o código, a validade e o limite de usos.', 404);
+      case 'already_redeemed': return fault(status, 'Este código já foi resgatado nesta conta.', 409);
+      case 'wallet_full': return fault(status, 'O saldo desta conta atingiu o limite.', 409);
+      case 'code_not_found': return fault(status, 'Código não encontrado.', 404);
+      case 'code_conflict': return fault(status, 'Já existe um código com este texto.', 409);
+      case 'code_immutable': return fault(status, 'O texto de um código publicado não pode ser alterado.', 409);
+      case 'limit_below_uses': return fault(status, 'O limite precisa comportar os resgates já efetuados.', 409);
+      default: return unavailable();
+    }
+  }
+  async function playerStore(request, body) {
+    const action = body.action;
+    let operation = 'invox_player_store_state';
+    let args = {};
+    if (action === 'player-store-state') {
+      if (unexpectedFields(body, [])) throw invalidInput();
+    } else if (action === 'player-wishlist-set') {
+      if (unexpectedFields(body, ['itemId', 'favorite']) || !validCosmeticId(body.itemId) || typeof body.favorite !== 'boolean') throw invalidInput();
+      operation = 'invox_player_wishlist_set';
+      args = { p_item_id: body.itemId, p_favorite: body.favorite };
+    } else {
+      if (unexpectedFields(body, ['code'])) throw invalidInput();
+      operation = 'invox_player_redeem_code';
+      args = { p_code: normalizedRewardCode(body.code) };
+    }
+    const { epicAccountId } = await authenticatePlayer(request, 'player_store');
+    if (action === 'player-redeem-code') await rateLimit(request, 'player_redeem', 60, 12, epicAccountId);
+    const lookup = await service.rpc('invox_epic_player_id', { p_epic_account_id: epicAccountId });
+    if (lookup.error) throw unavailable();
+    if (lookup.data === null) throw storeFailure('account_not_initialized');
+    if (typeof lookup.data !== 'string' || !UUID.test(lookup.data)) throw unavailable();
+    const data = resultData(await service.rpc(operation, { p_player_id: lookup.data, ...args }));
+    if (data.status !== 'active') throw storeFailure(data.status);
+    const state = playerStoreOutput(data);
+    return action === 'player-redeem-code' ? { ...state, reward: rewardOutput(data.reward) } : state;
+  }
+  async function rewardAdminRpc(name, args) {
+    const result = await service.rpc(name, args);
+    if (result.error?.code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
+    if (['22023', '22007', '22008'].includes(result.error?.code)) throw invalidInput();
+    return resultData(result);
+  }
+  async function adminRewardCodesList(body, admin) {
+    const { cursor = null, limit = 50 } = body;
+    if (unexpectedFields(body, ['cursor', 'limit']) || !optionalUuid(cursor) || !integerInRange(limit, 1, 100)) throw invalidInput();
+    const data = await rewardAdminRpc('invox_admin_reward_codes_list',
+      { p_admin_id: admin.user_id, p_cursor: cursor, p_limit: limit });
+    if (!Array.isArray(data.codes) || data.codes.length > limit || !optionalUuid(data.nextCursor)) throw unavailable();
+    return { codes: data.codes.map(rewardCodeOutput), nextCursor: data.nextCursor };
+  }
+  async function adminRewardCodeSave(body, admin) {
+    const { id = null, coins, itemId = null, active, expiresAt = null, maxUses = null } = body;
+    if (unexpectedFields(body, ['id', 'code', 'coins', 'itemId', 'active', 'expiresAt', 'maxUses'])
+      || !optionalUuid(id) || !integerInRange(coins, 0, MAX_REWARD_COINS)
+      || !(itemId === null || validCosmeticId(itemId)) || (coins === 0 && itemId === null)
+      || typeof active !== 'boolean' || !(maxUses === null || integerInRange(maxUses, 1, 1000000))
+      || (expiresAt !== null && (!validTimestamp(expiresAt) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(expiresAt)))) throw invalidInput();
+    const code = normalizedRewardCode(body.code);
+    const data = await rewardAdminRpc('invox_admin_reward_code_save', {
+      p_admin_id: admin.user_id, p_id: id, p_code: code, p_coins: coins, p_item_id: itemId,
+      p_active: active, p_expires_at: expiresAt, p_max_uses: maxUses,
+    });
+    if (data.status !== 'saved') throw storeFailure(data.status);
+    const saved = rewardCodeOutput(data.code);
+    if (saved.code !== code || (id !== null && saved.id !== id.toLowerCase())) throw unavailable();
+    return { code: saved };
+  }
+  async function adminRewardCodeRedemptions(body, admin) {
+    const { codeId, cursor = null, limit = 50 } = body;
+    if (unexpectedFields(body, ['codeId', 'cursor', 'limit'])
+      || typeof codeId !== 'string' || !UUID.test(codeId) || !optionalUuid(cursor) || !integerInRange(limit, 1, 100)) throw invalidInput();
+    const data = await rewardAdminRpc('invox_admin_reward_code_redemptions',
+      { p_admin_id: admin.user_id, p_code_id: codeId, p_cursor: cursor, p_limit: limit });
+    if (data.status !== 'listed') throw storeFailure(data.status);
+    if (!Array.isArray(data.redemptions) || data.redemptions.length > limit || !optionalUuid(data.nextCursor)) throw unavailable();
+    const redemptions = data.redemptions.map(row => {
+      if (typeof row?.id !== 'string' || !UUID.test(row.id) || typeof row.playerId !== 'string' || !UUID.test(row.playerId)
+        || !boundedText(row.displayName, 32) || !row.displayName || !validTimestamp(row.createdAt)) throw unavailable();
+      return { id: row.id, playerId: row.playerId, displayName: row.displayName, createdAt: row.createdAt, ...rewardOutput(row) };
+    });
+    return { redemptions, nextCursor: data.nextCursor };
+  }
   async function playerAdminRpc(name, args) {
     const result = await service.rpc(name, args);
     if (result.error?.code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
@@ -1088,6 +1213,9 @@ export function createHandler(dependencies) {
         case 'game-state': await rateLimit(request, 'game_state', 60, 120); return json(await gameStateForInstallation(body));
         case 'player-bootstrap': return json(await playerBootstrap(request, body));
         case 'player-cosmetics': return json(await playerCosmetics(request, body));
+        case 'player-store-state':
+        case 'player-wishlist-set':
+        case 'player-redeem-code': return json(await playerStore(request, body));
         case 'player-heartbeat': await playerHeartbeat(request, body); return new Response(null, { status: 204, headers });
         case 'track-view': return json(await trackView(request, body));
         case 'login': return json(await login(request, body));
@@ -1097,9 +1225,9 @@ export function createHandler(dependencies) {
         case 'feedback': return json(await feedback(request, body), 201);
         case 'game-feedback-with-contact': return json(await feedback(request, body, true), 201);
       }
-      if (!['admin-state', 'admin-players-list', 'admin-player-set-banned', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-player-cosmetic-set', 'admin-cosmetic-update', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
+      if (!['admin-state', 'admin-players-list', 'admin-player-set-banned', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-player-cosmetic-set', 'admin-cosmetic-update', 'admin-reward-codes-list', 'admin-reward-code-save', 'admin-reward-code-redemptions', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
       const admin = await authenticate(request);
-      if (!['admin-state', 'admin-players-list', 'admin-cosmetics-list', 'admin-player-cosmetics', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
+      if (!['admin-state', 'admin-players-list', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-reward-codes-list', 'admin-reward-code-redemptions', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
       switch (body.action) {
         case 'admin-state': return json(await adminState(admin));
         case 'admin-players-list': return json(await listPlayers(body, admin));
@@ -1108,6 +1236,9 @@ export function createHandler(dependencies) {
         case 'admin-player-cosmetics': return json(await adminPlayerCosmetics(body, admin));
         case 'admin-player-cosmetic-set': return json(await setPlayerCosmetic(body, admin));
         case 'admin-cosmetic-update': return json(await updateCosmetic(body, admin));
+        case 'admin-reward-codes-list': return json(await adminRewardCodesList(body, admin));
+        case 'admin-reward-code-save': return json(await adminRewardCodeSave(body, admin));
+        case 'admin-reward-code-redemptions': return json(await adminRewardCodeRedemptions(body, admin));
         case 'analytics': return json(await analytics(body));
         case 'reset-analytics': return json(await resetAnalytics(admin));
         case 'save-access': return json(await saveAccess(body));
