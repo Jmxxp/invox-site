@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createApi, epicFixture, makeKey, EPIC_ISSUER, EPIC_SUBJECT, ANDROID_CLIENT } = require('./epic-identity-fixture.cjs');
+const { createApi, epicFixture, makeKey, EPIC_ISSUER, EPIC_ISSUER_V1, EPIC_SUBJECT, ANDROID_CLIENT } = require('./epic-identity-fixture.cjs');
 
 const playerId = '10000000-0000-4000-8000-000000000001';
 const adminId = '10000000-0000-4000-8000-000000000002';
@@ -87,6 +87,7 @@ module.exports = (async () => {
   const { post, controls, calls, epic } = harness();
   const epicToken = epic.token();
   const androidToken = epic.token({ aud: ANDROID_CLIENT });
+  const nativeEpicToken = epic.token({ iss: EPIC_ISSUER_V1 });
   const bootstrap = authToken => post('player-bootstrap', {}, authToken);
   const list = (fields, authToken = 'admin') => post('admin-players-list', fields, authToken);
 
@@ -108,14 +109,20 @@ module.exports = (async () => {
   }
   assert.equal(calls.length, 0);
   assert.equal(epic.state.requests, 0, 'Wrong issuer, type, audience and timestamps never fetch keys');
+  assert.equal(epic.state.v1.requests, 0);
 
   const forgedKey = makeKey('epic-signing-key');
   await expectError(bootstrap(epic.token({}, {}, forgedKey)), 401, 'invalid_session');
   assert.equal(calls.length, 0, 'Failed signatures cannot provision accounts');
 
-  const signedIn = await Promise.all([bootstrap(epicToken), bootstrap(androidToken)]);
+  const signedIn = await Promise.all([bootstrap(epicToken), bootstrap(androidToken), bootstrap(nativeEpicToken)]);
   for (const result of signedIn) assert.deepEqual(result.body, { account: profile });
   assert.equal(epic.state.requests, 1, 'The verified public keys are reused');
+  assert.equal(epic.state.v1.requests, 1, 'Native Epic v1 JWTs use their own JWKS even during the v2 refresh cooldown');
+  await expectError(bootstrap(epic.token({ iss: EPIC_ISSUER_V1 }, {}, epic.keys.v2)), 401, 'invalid_session');
+  await expectError(bootstrap(epic.token({ iss: EPIC_ISSUER }, {}, epic.keys.v1)), 401, 'invalid_session');
+  assert.equal(epic.state.v1.requests, 1, 'v2 keys cannot validate tokens claiming v1 even when the key IDs are the same');
+  assert.equal(epic.state.requests, 1, 'v1 keys cannot validate tokens claiming v2 even when the key IDs are the same');
   assert.equal(calls.at(-1)[1].p_display_name, profile.displayName);
   assert.deepEqual((await bootstrap(epic.token({ dn: null }))).body, { account: profile });
   assert.equal(calls.at(-1)[1].p_display_name, null, 'Missing dn lets the database preserve the prior name');
@@ -145,6 +152,7 @@ module.exports = (async () => {
   offline.epic.state.available = false;
   await expectError(offline.post('player-bootstrap', {}, offline.epic.token()), 503, 'offline');
   assert.equal(offline.calls.length, 0, 'An unavailable key service cannot provision accounts');
+  assert.deepEqual((await offline.post('player-bootstrap', {}, offline.epic.token({ iss: EPIC_ISSUER_V1 }))).body, { account: profile });
 
   await expectError(list({}, oldGoogle), 403, 'forbidden');
   await expectError(list({}, nextToken), 401, 'unauthorized');

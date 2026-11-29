@@ -29,8 +29,10 @@ const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'fac
 const COSMETIC_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 const COSMETIC_SOURCES = ['starter', 'store', 'achievement', 'event'];
 const MAX_COSMETICS = 2048;
-const EPIC_ISSUER = 'https://api.epicgames.dev/epic/oauth/v2';
-const EPIC_JWKS = `${EPIC_ISSUER}/.well-known/jwks.json`;
+const EPIC_ISSUERS = [
+  'https://api.epicgames.dev/epic/oauth/v1',
+  'https://api.epicgames.dev/epic/oauth/v2',
+];
 const EPIC_ACCOUNT_ID = /^[a-f0-9]{32}$/;
 const EPIC_KEY_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const EPIC_JWKS_TTL_MS = 10 * 60 * 1000;
@@ -160,9 +162,7 @@ function epicJson(segment) {
   return value;
 }
 
-function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
-  const audiences = new Set((typeof clientIds === 'string' ? clientIds.split(',') : [])
-    .map(id => id.trim()).filter(id => /^[A-Za-z0-9_-]{1,256}$/.test(id)));
+function createEpicKeyLookup(jwksUrl, cryptography, fetchJwks) {
   let keys = new Map();
   let freshUntil = 0;
   let nextRefresh = 0;
@@ -171,7 +171,7 @@ function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
 
   async function refresh(at) {
     const signal = AbortSignal.timeout(EPIC_JWKS_TIMEOUT_MS);
-    const response = await fetchJwks(EPIC_JWKS, { signal, redirect: 'error', headers: { Accept: 'application/json' } });
+    const response = await fetchJwks(jwksUrl, { signal, redirect: 'error', headers: { Accept: 'application/json' } });
     if (!response.ok) throw unavailable();
     const document = await readBody({ headers: response.headers, body: response.body, signal }, EPIC_JWKS_TIMEOUT_MS);
     if (!Array.isArray(document.keys) || document.keys.length < 1 || document.keys.length > 16) throw unavailable();
@@ -191,7 +191,7 @@ function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
     freshUntil = at + EPIC_JWKS_TTL_MS;
   }
 
-  async function getKey(kid, at) {
+  return async (kid, at) => {
     if (at < freshUntil && keys.has(kid)) return keys.get(kid);
     if (!refreshing && at >= nextRefresh) {
       nextRefresh = at + EPIC_JWKS_REFRESH_MS;
@@ -202,8 +202,16 @@ function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
     if (refreshing) await refreshing;
     if (refreshFailed || at >= freshUntil) throw unavailable();
     return keys.get(kid);
-  }
+  };
+}
 
+function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
+  const audiences = new Set((typeof clientIds === 'string' ? clientIds.split(',') : [])
+    .map(id => id.trim()).filter(id => /^[A-Za-z0-9_-]{1,256}$/.test(id)));
+  // Each trusted issuer pins its own URL, key cache and refresh cooldown.
+  const issuerKeys = new Map(EPIC_ISSUERS.map(issuer => [
+    issuer, createEpicKeyLookup(`${issuer}/.well-known/jwks.json`, cryptography, fetchJwks),
+  ]));
   return async token => {
     if (!token || !/^[A-Za-z0-9_-]{1,1024}\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{1,1024}$/.test(token)) throw invalidPlayerSession();
     if (!audiences.size) throw unavailable();
@@ -217,9 +225,10 @@ function createEpicVerifier(clientIds, cryptography, fetchJwks, now) {
     const at = Date.parse(now());
     const nowSeconds = Math.floor(at / 1000);
     if (!Number.isFinite(at)) throw unavailable();
+    const getKey = issuerKeys.get(claims.iss);
     if (header.alg !== 'RS256' || header.t !== 'id_token' || typeof header.kid !== 'string' || !EPIC_KEY_ID.test(header.kid)
       || header.crit !== undefined || (header.b64 !== undefined && header.b64 !== true)
-      || claims.iss !== EPIC_ISSUER || !audiences.has(claims.aud) || typeof claims.sub !== 'string' || !EPIC_ACCOUNT_ID.test(claims.sub)
+      || !getKey || !audiences.has(claims.aud) || typeof claims.sub !== 'string' || !EPIC_ACCOUNT_ID.test(claims.sub)
       || !Number.isSafeInteger(claims.iat) || claims.iat < 1 || claims.iat > nowSeconds + EPIC_CLOCK_SKEW_SECONDS
       || !Number.isSafeInteger(claims.exp) || claims.exp <= nowSeconds || claims.exp <= claims.iat
       || (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > nowSeconds + EPIC_CLOCK_SKEW_SECONDS
