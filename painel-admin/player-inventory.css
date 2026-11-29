@@ -1,0 +1,79 @@
+.player-account-heading, .cosmetic-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.player-row-actions { flex-wrap: wrap; }
+
+.cosmetic-dialog {
+  width: min(940px, calc(100vw - 30px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cosmetic-heading { margin-bottom: 18px; }
+.cosmetic-heading p { margin: 3px 0 0; }
+.cosmetic-heading div { min-width: 0; overflow-wrap: anywhere; }
+.cosmetic-heading button { flex-shrink: 0; }
+
+.cosmetic-views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.cosmetic-box, .cosmetic-confirm {
+  min-width: 0;
+  padding: 16px;
+  background: #1a1026;
+  border: 1px solid #ffffff18;
+  border-radius: 8px;
+}
+
+.cosmetic-box h4, .cosmetic-confirm h4 { margin: 0 0 8px; font-size: 14px; }
+.cosmetic-box p, .cosmetic-confirm p { margin: 6px 0; }
+.cosmetic-box .player-search { margin-top: 10px; }
+.cosmetic-box .field-group { margin: 0; }
+
+.cosmetic-list {
+  margin: 4px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.cosmetic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid #ffffff13;
+}
+
+.cosmetic-item-details { min-width: 0; }
+.cosmetic-item-name, .cosmetic-id { overflow-wrap: anywhere; }
+.cosmetic-row p.cosmetic-id { color: #c4acd0; font-family: ui-monospace, monospace; font-size: 11px; margin: 3px 0; }
+.cosmetic-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cosmetic-rarity { color: #d9c6e5; font-weight: 650; }
+.rarity-uncommon { color: #9de3bb; }
+.rarity-rare { color: #9ac9fa; }
+.rarity-epic { color: #e1b0ff; }
+.rarity-legendary { color: #ffd18f; }
+
+.cosmetic-confirm { margin-bottom: 16px; border-color: #b77cd98c; }
+.cosmetic-confirm .field-group { margin-top: 10px; }
+.cosmetic-confirm .settings-actions { margin-top: 10px; }
+.cosmetic-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cosmetic-visibility { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.cosmetic-visibility input { accent-color: #b13dd9; }
+#cosmetic-action-status:not(:empty) { min-height: 18px; }
+
+@media (max-width: 590px) {
+  .player-account-heading { flex-wrap: wrap; }
+  .cosmetic-dialog { padding: 14px; }
+  .cosmetic-box, .cosmetic-confirm { padding: 12px; }
+}

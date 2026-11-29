@@ -99,7 +99,7 @@ O teste `tests/analytics-reset.sql` confirma contagem zerada, quatro períodos, 
 
 ## Mensagens do site e do jogo
 
-Implementação ativa pela migração `20261117193242_invox_game_feedback.sql` e pela função versão 6. A migração acrescenta `kind` e `source`, torna o contato histórico opcional e preserva as políticas privadas existentes. Os contatos antigos continuam disponíveis somente aos administradores; novos envios não guardam contato, mesmo quando um cliente antigo ainda manda esse campo.
+O esquema de feedback usa a migração `20261117193242_invox_game_feedback.sql`. O campo opcional `contact` fica disponível aos administradores. A ação `feedback` preserva o envio de nome e mensagem para o site e as versões anteriores do jogo.
 
 `POST https://wsfdwyghqqaerivyrbil.supabase.co/functions/v1/invox-api`, com `Content-Type: application/json` e a chave publicável já usada pelo site, aceita:
 
@@ -108,6 +108,12 @@ Implementação ativa pela migração `20261117193242_invox_game_feedback.sql` e
 ```
 
 `kind` aceita `feedback` (ajuda, problema ou comentário) e `suggestion` (ideia para o jogo); `source` aceita `game` e `site`. Clientes antigos sem esses campos recebem os padrões `feedback` e `site`. O nome deve ter 2–80 caracteres e a mensagem 10–2000, após aparar espaços. Não é necessária sessão do jogador. A resposta HTTP 201 contém somente `{"id":"UUID"}`; o cliente só confirma o envio ao receber esse recibo. Erros seguem `{"error":{"code":"...","message":"..."}}`; o limite continua em cinco envios por hora, com HTTP 429 e `Retry-After`. O campo opcional `website` é uma armadilha antispam e deve ficar vazio.
+
+Quando o jogador preenche o campo de contato no INVOX 1.6.1, o jogo usa `game-feedback-with-contact` com `source: "game"`, `contact` e `contactConsent: true`. O contato deve ter 3–200 caracteres em uma linha. O servidor valida e grava a mensagem e o contato juntos. O recibo continua trazendo apenas o ID. A função Edge desta revisão precisa ser publicada para aceitar esse envio.
+
+## Presença de jogadores
+
+`20261119131742_invox_player_presence.sql` registra o hash de um identificador aleatório por instalação. O jogo aberto em primeiro plano informa presença pela ação pública `player-heartbeat` com `installationId` e recebe HTTP 204. Somente `service_role` tem acesso à tabela e às funções de presença. A ação autenticada `admin-state` informa `players: {total, online}`. O total conta instalações registradas e online conta registros atualizados nos últimos 120 segundos. A produção requer a migração, a publicação da função Edge e a publicação do painel desta revisão.
 
 O painel mostra tipo e origem, permite filtrar ajuda/feedback e sugestões e mantém o contador de novas mensagens. Enquanto uma sessão administrativa estiver aberta, atualiza a cada 20 segundos. A carga inicial não anuncia registros antigos, e o mesmo ID não gera avisos repetidos na sessão. Notificações do navegador dependem de ativação explícita no botão do painel e da permissão do navegador; não há envio de e-mail, WhatsApp ou outro canal externo. Navegadores sem notificações continuam mostrando os contadores. As anotações são internas e marcar como tratado não envia resposta ao jogador.
 

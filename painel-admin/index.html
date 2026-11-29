@@ -13,17 +13,21 @@
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/solid.min.css">
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/brands.min.css">
   <link rel="stylesheet" href="styles.css?v=20261118-unified-services">
-  <link rel="stylesheet" href="analytics.css?v=20261117-panel-refresh">
+  <link rel="stylesheet" href="analytics.css?v=20261119-player-summary">
   <link rel="stylesheet" href="announcements.css?v=20261117-lobby-preview">
   <link rel="stylesheet" href="access.css?v=20261117-short-tokens">
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
+  <link rel="stylesheet" href="players.css?v=20261128-player-accounts">
+  <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
-  <script defer src="../site-oficial/shared/invox-client.js?v=20261118-storage-recovery"></script>
-  <script defer src="admin.js?v=20261118-unified-services"></script>
+  <script defer src="../site-oficial/shared/invox-client.js?v=20261128-player-cosmetics"></script>
+  <script defer src="admin.js?v=20261128-player-accounts"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="feedback.js?v=20261118-unified-services"></script>
+  <script defer src="players.js?v=20261128-player-accounts"></script>
+  <script defer src="player-inventory.js?v=20261128-player-cosmetics"></script>
+  <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
   <script defer src="settings.js?v=20261117-multipart-recovery-resume"></script>
 </head>
@@ -51,6 +55,7 @@
       <p class="sidebar-label">GERENCIAR</p>
       <nav class="admin-nav" aria-label="Áreas do painel">
         <button class="nav-item is-active" data-panel="analytics" aria-current="page"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Análises</span></button>
+        <button class="nav-item" data-panel="players"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Jogadores</span></button>
         <button class="nav-item" data-panel="feedback"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Feedbacks</span><span class="nav-badge" id="sidebar-new-count">0</span></button>
         <button class="nav-item" data-panel="announcements"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Recados no jogo</span></button>
         <button class="nav-item" data-panel="access"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Acesso ao site</span></button>
@@ -62,8 +67,16 @@
       <header class="admin-topbar"><button type="button" id="sidebar-toggle" class="mobile-menu" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Abrir navegação"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><div class="topbar-breadcrumb">Painel <span>/</span> <strong id="breadcrumb-current">Feedbacks</strong></div><span class="topbar-state"><span aria-hidden="true"></span>Supabase conectado</span><button type="button" class="button button-ghost button-small" id="admin-signout">Sair</button></header>
       <div class="admin-content">
         <div class="page-heading"><div><p class="eyebrow">CENTRAL DE CONTROLE</p><h1 id="page-title">Feedbacks da comunidade</h1><p id="page-description">Organize as ideias que podem virar o próximo absurdo.</p></div><button type="button" id="refresh-admin" class="button button-ghost"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>Atualizar</button></div>
-        <div class="stats-grid" id="community-summary" aria-label="Resumo do painel" hidden><article class="stat-card"><i class="fa-solid fa-inbox" aria-hidden="true"></i><div><p class="stat-label">Novos feedbacks</p><strong id="stat-new">0</strong></div></article><article class="stat-card"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><p class="stat-label">Respondidos</p><strong id="stat-answered">0</strong></div></article><article class="stat-card"><i class="fa-solid fa-cube" aria-hidden="true"></i><div><p class="stat-label">Versão publicada</p><strong id="summary-version">—</strong></div></article></div>
+        <div class="stats-grid" id="community-summary" aria-label="Resumo do painel" hidden><article class="stat-card"><i class="fa-solid fa-inbox" aria-hidden="true"></i><div><p class="stat-label">Novos feedbacks</p><strong id="stat-new">0</strong></div></article><article class="stat-card"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><p class="stat-label">Tratados</p><strong id="stat-answered">0</strong></div></article><article class="stat-card"><i class="fa-solid fa-cube" aria-hidden="true"></i><div><p class="stat-label">Versão publicada</p><strong id="summary-version">—</strong></div></article></div>
         <section class="admin-panel analytics-panel" id="panel-analytics" aria-labelledby="analytics-title" aria-busy="false">
+          <section class="player-summary" aria-labelledby="players-heading">
+            <h2 id="players-heading">Jogadores</h2>
+            <div class="analytics-metrics">
+              <article class="analytics-metric"><span class="metric-symbol"><i class="fa-solid fa-users" aria-hidden="true"></i></span><div><p>Jogadores totais</p><strong id="players-total">—</strong><small>Instalações que registraram presença.</small></div></article>
+              <article class="analytics-metric"><span class="metric-symbol"><i class="fa-solid fa-signal" aria-hidden="true"></i></span><div><p>Jogadores online</p><strong id="players-online">—</strong><small>Instalações ativas nos últimos 2 minutos.</small></div></article>
+            </div>
+            <p class="field-hint" id="players-status" role="status" aria-live="polite">Aguardando dados do jogo.</p>
+          </section>
           <div class="analytics-toolbar"><div><p class="eyebrow">VISÃO GERAL DO SITE</p><h2 id="analytics-title">Cada ideia começa com uma visita.</h2><p class="analytics-range" id="analytics-range">Horário de Brasília</p></div><div class="analytics-toolbar-controls"><div class="analytics-periods" role="group" aria-label="Período das análises"><button type="button" data-period="day" aria-pressed="false">Hoje</button><button type="button" data-period="week" class="is-active" aria-pressed="true">7 dias</button><button type="button" data-period="month" aria-pressed="false">30 dias</button><button type="button" data-period="year" aria-pressed="false">12 meses</button></div><button type="button" class="button button-ghost button-small analytics-reset-open" id="analytics-reset-open" aria-expanded="false" aria-controls="analytics-reset-confirmation" disabled><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i>Iniciar nova contagem</button></div></div>
           <div class="analytics-reset-confirmation" id="analytics-reset-confirmation" role="group" aria-labelledby="analytics-reset-title" aria-describedby="analytics-reset-description" aria-busy="false" hidden><div><strong id="analytics-reset-title">Começar uma nova contagem?</strong><p id="analytics-reset-description">As métricas começarão do zero a partir de agora. O histórico anterior será preservado.</p></div><div class="analytics-reset-actions"><button type="button" class="button button-primary button-small" id="analytics-reset-confirm">Confirmar nova contagem</button><button type="button" class="button button-ghost button-small" id="analytics-reset-cancel">Cancelar</button></div></div>
           <p class="analytics-reset-status" id="analytics-reset-status" role="status" aria-live="polite"></p>
@@ -100,12 +113,68 @@
   </div>
 </section>
 
+        <section id="panel-players" class="admin-panel" aria-labelledby="player-accounts-heading" hidden>
+          <div class="panel-heading player-account-heading"><div><h2 id="player-accounts-heading">Perfis do INVOX</h2><p>Encontre uma conta pelo nome ou pelo ID do jogador.</p></div><button id="cosmetic-catalog-open" class="button button-ghost button-small" type="button">Catálogo de cosméticos</button></div>
+          <form id="player-search" class="settings-card player-search" role="search">
+            <div class="field-group"><label for="player-query">Nome ou ID</label><input id="player-query" name="query" type="search" maxlength="80" autocomplete="off"></div>
+            <button class="button button-primary button-small" type="submit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>Buscar</button>
+          </form>
+          <p class="field-hint player-status" id="player-status" role="status" aria-live="polite"></p>
+          <ul class="player-list" id="player-list" aria-label="Contas encontradas"></ul>
+          <button id="player-more" class="button button-ghost button-small" type="button" hidden>Carregar mais</button>
+          <dialog id="player-action-dialog" class="settings-card player-dialog" aria-labelledby="player-action-title">
+            <form id="player-action-form">
+              <h3 id="player-action-title"></h3>
+              <p id="player-action-copy"></p>
+              <div class="field-group" id="player-reason-field"><label for="player-reason">Motivo interno</label><textarea id="player-reason" name="reason" rows="3" maxlength="240"></textarea></div>
+              <p class="field-hint" id="player-action-error" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button type="button" class="button button-ghost" id="player-action-cancel">Cancelar</button><button type="submit" class="button button-primary" id="player-action-confirm">Confirmar</button></div>
+            </form>
+          </dialog>
+          <dialog id="cosmetic-dialog" class="settings-card player-dialog cosmetic-dialog" aria-labelledby="cosmetic-title">
+            <header class="cosmetic-heading">
+              <div><h3 id="cosmetic-title">Catálogo de cosméticos</h3><p id="cosmetic-owner" class="field-hint" hidden></p></div>
+              <button class="button button-ghost button-small" id="cosmetic-close" type="button">Fechar</button>
+            </header>
+            <form class="cosmetic-confirm" id="cosmetic-action-form" aria-labelledby="cosmetic-action-title" aria-describedby="cosmetic-action-description" hidden>
+              <h4 id="cosmetic-action-title"></h4>
+              <p id="cosmetic-action-description" class="field-hint"></p>
+              <div id="cosmetic-metadata" class="cosmetic-metadata" hidden>
+                <div class="field-group"><label for="cosmetic-rarity">Raridade</label><select id="cosmetic-rarity"><option value="common">Comum</option><option value="uncommon">Incomum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="legendary">Lendário</option></select></div>
+                <div class="field-group"><label for="cosmetic-source">Origem</label><select id="cosmetic-source"><option value="starter">Inicial</option><option value="store">Loja</option><option value="achievement">Conquista</option><option value="event">Evento</option></select></div>
+                <label class="cosmetic-visibility" for="cosmetic-active"><input id="cosmetic-active" type="checkbox"> Disponível no catálogo</label>
+              </div>
+              <div class="field-group"><label for="cosmetic-reason">Nota interna (opcional)</label><input type="text" id="cosmetic-reason" maxlength="240"></div>
+              <p id="cosmetic-action-status" class="field-hint" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button type="button" class="button button-ghost button-small" id="cosmetic-action-cancel">Cancelar</button><button type="submit" class="button button-primary button-small" id="cosmetic-action-confirm">Confirmar</button></div>
+            </form>
+            <div class="cosmetic-views" id="cosmetic-views">
+              <div id="cosmetic-owned" class="cosmetic-box" hidden>
+                <h4>Itens desbloqueados</h4>
+                <p id="cosmetic-owned-status" class="field-hint" role="status" aria-live="polite"></p>
+                <ul class="cosmetic-list" id="cosmetic-owned-list" aria-label="Itens desbloqueados na conta"></ul>
+                <button class="button button-ghost button-small" id="cosmetic-owned-retry" type="button" hidden>Atualizar inventário</button>
+              </div>
+              <div class="cosmetic-box">
+                <h4>Catálogo</h4>
+                <form class="player-search" id="cosmetic-search" role="search">
+                  <div class="field-group"><label for="cosmetic-query">Nome ou ID do item</label><input type="search" id="cosmetic-query" maxlength="80" autocomplete="off"></div>
+                  <button class="button button-primary button-small" type="submit">Buscar</button>
+                </form>
+                <p id="cosmetic-search-status" class="field-hint" role="status" aria-live="polite"></p>
+                <ul class="cosmetic-list" id="cosmetic-results" aria-label="Resultados do catálogo"></ul>
+                <button class="button button-ghost button-small" id="cosmetic-more" type="button" hidden>Carregar mais</button>
+              </div>
+            </div>
+          </dialog>
+        </section>
+
         <section id="panel-announcements" class="admin-panel" aria-labelledby="announcements-heading" hidden>
           <div class="panel-heading"><div><h2 id="announcements-heading">Fale com quem está jogando.</h2><p>Recados ativos aparecem dentro do jogo quando ele consulta as novidades.</p></div><span class="panel-caption">Todos os jogadores · até 20 recados ativos na consulta</span></div>
           <div class="announcement-compose">
           <form id="announcement-form" class="settings-card announcement-form" aria-busy="false">
             <div class="field-group"><label for="announcement-title">Título do recado</label><input id="announcement-title" name="title" type="text" required maxlength="200" placeholder="Ex.: Novidades no INVOX"></div>
-            <div class="field-group"><label for="announcement-message">Mensagem para os jogadores</label><textarea id="announcement-message" name="message" rows="5" required maxlength="4000" placeholder="Escreva o aviso que aparecerá no jogo..."></textarea><p class="field-hint">Até 2000 caracteres. O jogador pode fechar o recado em OK ou X.</p></div>
+            <div class="field-group"><label for="announcement-message">Mensagem para os jogadores</label><textarea id="announcement-message" name="message" rows="5" required maxlength="4000" aria-describedby="announcement-format-help" placeholder="Escreva o aviso que aparecerá no jogo..."></textarea><p class="field-hint" id="announcement-format-help">Até 2.000 caracteres. Use <code>**negrito**</code> para destacar texto. Cole um endereço <code>https://</code> completo ou escreva <code>[texto do link](https://exemplo.com)</code>.</p></div>
             <div class="settings-actions"><button type="submit" id="announcement-publish" class="button button-primary"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i>Publicar para todos</button></div>
             <p id="announcement-status" class="field-hint" role="status" aria-live="polite"></p>
           </form>
@@ -115,7 +184,7 @@
             <h3 id="announcement-preview-title">Seu próximo aviso começa aqui.</h3>
             <p id="announcement-preview-message" class="announcement-preview-message">Escreva a mensagem ao lado para conferir a prévia.</p>
             <div class="announcement-preview-actions" aria-hidden="true"><span>OK, ENTENDI</span></div>
-            <p class="announcement-preview-note">Exemplo de apresentação. A exibição no lobby depende da conexão do jogo.</p>
+            <p class="announcement-preview-note">O jogo aplica a formatação e os links ao exibir o recado.</p>
           </aside>
           </div>
           <div class="announcement-list" id="announcement-list" aria-label="Recados publicados"></div>

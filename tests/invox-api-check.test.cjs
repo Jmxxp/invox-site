@@ -1,12 +1,12 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {webcrypto}=require('node:crypto');
+const {createHash,webcrypto}=require('node:crypto');
 const source=fs.readFileSync(require('node:path').resolve(__dirname, '..', "supabase/functions/invox-api/index.ts"),'utf8').replace(/^import .*;\r?\n/,'').replace(/export /g,'');
 const context={crypto:webcrypto,Request,Response,Headers,URL,TextEncoder,TextDecoder,Uint8Array,btoa,atob,console};
 vm.runInNewContext(source+'\nglobalThis.exports={createHandler,createUnavailableHandler,passwordHash,passwordMatches};',context);
 const {createHandler,createUnavailableHandler,passwordHash,passwordMatches}=context.exports;
 const ADMIN='11111111-1111-4111-8111-111111111111',FEEDBACK='22222222-2222-4222-8222-222222222222';
 function harness(options={}){
- const db={invox_admins:[{email:'admin@example.test',username:'admin',user_id:ADMIN,enabled:true}],invox_site_settings:[{id:true,visibility:'public',download_universal_enabled:true,download_password_hash:null,download_access_generation:1,download_mode_generation:1,version:'1.1.0',release_notes:'',updated_at:'2026-11-16T00:00:00Z'}],invox_feedbacks:[],invox_installers:[{platform:'windows',path:'windows/1.1.0/test.exe',file_name:'INVOX-1.1.0.exe',size:1024,version:'1.1.0'}],invox_uploads:[],invox_announcements:[]};
+ const db={invox_admins:[{email:'admin@example.test',username:'admin',user_id:ADMIN,enabled:true}],invox_site_settings:[{id:true,visibility:'public',download_universal_enabled:true,download_password_hash:null,download_access_generation:1,download_mode_generation:1,version:'1.1.0',release_notes:'',updated_at:'2026-11-16T00:00:00Z'}],invox_feedbacks:[],invox_installers:[{platform:'windows',path:'windows/1.1.0/test.exe',file_name:'INVOX-1.1.0.exe',size:1024,version:'1.1.0'}],invox_uploads:[],invox_announcements:[],invox_player_presence:[]};
  const logs={sign:[],upload:[],rpc:[],auth:[],anonymousAuth:[],queries:[]};
  const history=[];
  function snapshot(item,action){const entry={id:`77777777-7777-4777-8777-${String(history.length+1).padStart(12,'0')}`,platform:item.platform,version:item.version,fileName:item.file_name,size:item.size,publishedAt:'2026-11-16T00:00:00.000Z',action,migrated:false};history.push(entry);item.current_history_id=entry.id;}
@@ -31,6 +31,8 @@ function harness(options={}){
  const service={from:table=>new Query(table),auth:{getUser:async token=>{logs.auth.push(token);return {data:{user:controls.user},error:controls.authError?{message:'invalid token'}:null};}},rpc:async(name,args)=>{
   logs.rpc.push([name,args]);
   if(name==='invox_take_rate_limit')return {data:controls.rate,error:controls.rateError?{message:'SQL SECRET'}:null};
+  if(name==='invox_player_counts')return controls.presenceError?{data:null,error:{message:'SQL SECRET'}}:{data:controls.players??{total:0,online:0},error:null};
+  if(name==='invox_player_heartbeat')return {data:null,error:controls.presenceError?{message:'SQL SECRET'}:null};
   if(name==='invox_record_analytics'||name==='invox_authorize_universal_legacy')return {data:true,error:null};
   if(name==='invox_download_codes_list')return {data:[],error:null};
   if(name==='invox_installer_replacements_list')return {data:[],error:null};
@@ -71,7 +73,7 @@ module.exports=(async()=>{
  response=await h.call('download',{platform:'windows'});assert.equal(response.body.error.code,'password_required');response=await h.call('download',{platform:'windows',password:'wrong'});assert.equal(response.body.error.code,'invalid_password');assert.equal(h.logs.sign.length,signCount);response=await h.call('download',{platform:'windows',password:'fake-download-password'});assert.equal(response.status,200);assert.equal(h.logs.sign.length,signCount+1);
  h.controls.rate=false;response=await h.call('download',{platform:'windows',password:'fake-download-password'});assert.equal(response.status,429);assert.equal(h.logs.sign.length,signCount+1);h.controls.rate=true;h.controls.rateError=true;response=await h.call('download',{platform:'windows',password:'fake-download-password'});assert.equal(response.status,503);assert(!response.text.includes('SQL SECRET'));h.controls.rateError=false;
  response=await h.call('feedback',{name:' Jogador ',contact:' user@example.test ',message:' Uma mensagem real de teste. ',website:''});assert.equal(response.status,201);assert.equal(h.db.invox_feedbacks[0].name,'Jogador');response=await h.call('feedback',{name:'Bot',contact:'bot@example.test',message:'Mensagem de teste inválida',website:'https://spam.example.test'});assert.equal(response.status,400);assert.equal(h.db.invox_feedbacks.length,1);
- // Game and site share the same private inbox; new rows collect no contact.
+ // Older clients and the site still submit to the same private inbox without a contact.
  for(const kind of ['feedback','suggestion'])for(const source of ['game','site']){
   const inbox=harness();let receipt=await inbox.call('feedback',{name:' Jogador ',message:' Uma mensagem só de conteúdo. ',kind,source,contact:'ignored@example.test'},false,{headers:{Origin:''}});
   assert.equal(receipt.status,201);assert.deepEqual(Object.keys(receipt.body),['id']);const row=inbox.db.invox_feedbacks[0];assert.equal(row.kind,kind);assert.equal(row.source,source);assert(!('contact' in row));assert.equal(row.name,'Jogador');
@@ -82,16 +84,97 @@ module.exports=(async()=>{
   const result=await invalidInbox.call('feedback',{name:'Jogador',message:'Mensagem de teste suficiente.',kind:'feedback',source:'game',...invalid});assert.equal(result.status,400);
  }
  assert.equal(invalidInbox.db.invox_feedbacks.length,0);
+ const contactInbox=harness();
+ const contactPayload={name:'Jogador',message:'Quero receber uma resposta.',kind:'suggestion',source:'game',contactConsent:true};
+ const contact='qa@example.test';
+ response=await contactInbox.call('game-feedback-with-contact',{...contactPayload,contact:' '+contact+' '});
+ assert.equal(response.status,201);assert.deepEqual(Object.keys(response.body),['id']);
+ response=await contactInbox.call('admin-state');
+ assert.equal(response.status,401);assert(!response.text.includes(contact));
+ response=await contactInbox.call('admin-state',{},true);
+ assert.equal(response.body.feedbacks[0].contact,contact);
+ for(const invalidContact of [undefined,null,42,'ab','\u00a0\u00a0\u00a0','a'.repeat(201),'x\ny','x\u200by','x\u2028y']){
+  response=await contactInbox.call('game-feedback-with-contact',{...contactPayload,contact:invalidContact});
+  assert.equal(response.status,400);
+ }
+ assert.equal(contactInbox.db.invox_feedbacks.length,1);
+ response=await contactInbox.call('game-feedback-with-contact',{...contactPayload,contactConsent:false,contact});
+ assert.equal(response.status,400);
+ response=await contactInbox.call('game-feedback-with-contact',{...contactPayload,source:'site',contact});
+ assert.equal(response.status,400);
+ assert.equal(contactInbox.db.invox_feedbacks.length,1);
+ response=await contactInbox.call('feedback',{...contactPayload,source:'site',contact});
+ assert.equal(response.status,201);assert(!('contact' in contactInbox.db.invox_feedbacks.at(-1)));
+ response=await contactInbox.call('game-feedback-with-contact',{...contactPayload,contact:'😀'.repeat(200)});
+ assert.equal(response.status,201);assert.equal(contactInbox.db.invox_feedbacks.at(-1).contact,'😀'.repeat(200));
+
+ const presence=harness(), installationId='943481c9-f5f9-4665-9eda-a71ab8ff0484';
+ const gameRequest={headers:{Origin:''}};
+ for(const invalid of [{},{installationId:123},{installationId:installationId.toUpperCase()},{installationId:installationId.replace('-4665','-1665')},{installationId,contact}]){
+  response=await presence.call('player-heartbeat',invalid,false,gameRequest);
+  assert.equal(response.status,400);
+ }
+ assert.equal(presence.logs.rpc.length,0);
+ response=await presence.call('player-heartbeat',{installationId},false,gameRequest);
+ assert.equal(response.status,204);assert.equal(response.text,'');assert.equal(presence.logs.auth.length,0);
+ assert.equal(presence.logs.rpc[0][1].p_category,'player_heartbeat');
+ assert.equal(presence.logs.rpc[1][0],'invox_player_heartbeat');
+ assert.equal(presence.logs.rpc[1][1].p_installation_hash,createHash('sha256').update('invox-presence:v1:'+installationId).digest('hex'));
+ assert(!JSON.stringify(presence.logs.rpc).includes(installationId));
+ presence.controls.rate=false;
+ response=await presence.call('player-heartbeat',{installationId},false,gameRequest);
+ assert.equal(response.status,429);assert.equal(presence.logs.rpc.filter(([name])=>name==='invox_player_heartbeat').length,1);
+ presence.controls.rate=true;
+ response=await presence.call('game-state',{},false,gameRequest);
+ assert.equal(response.status,200);assert(!('players' in response.body));
+ response=await presence.call('admin-state');
+ assert.equal(response.status,401);assert(!presence.logs.rpc.some(([name])=>name==='invox_player_counts'));
+ presence.controls.players={total:17,online:5,unused:installationId};
+ response=await presence.call('admin-state',{},true);
+ assert.deepEqual(response.body.players,{total:17,online:5});
+ presence.controls.players={total:1,online:3};
+ response=await presence.call('admin-state',{},true);
+ assert.equal(response.status,200);assert.equal(response.body.players,null);
+ presence.controls.presenceError=true;
+ response=await presence.call('player-heartbeat',{installationId},false,gameRequest);
+ assert.equal(response.status,503);assert(!response.text.includes('SQL SECRET'));
+ response=await presence.call('admin-state',{},true);
+ assert.equal(response.status,200);assert.equal(response.body.players,null);
+ assert.equal(response.body.admin.username,'admin');assert(!response.text.includes('SQL SECRET'));
+
  const unicodeInbox=harness();response=await unicodeInbox.call('feedback',{name:'😀'.repeat(80),message:'😀'.repeat(2000),kind:'suggestion',source:'game'});assert.equal(response.status,201);
  response=await unicodeInbox.call('feedback',{name:'😀'.repeat(81),message:'😀'.repeat(2000),source:'game'});assert.equal(response.status,400);
  const news=harness();
  response=await news.call('save-announcement',{title:'Novo recado',message:'Uma mensagem para todos.'});assert.equal(response.status,401);assert.equal(news.db.invox_announcements.length,0);
  response=await news.call('save-announcement',{title:' Novo recado ',message:' Uma mensagem para todos. '},true);assert.equal(response.status,201);assert.equal(response.body.title,'Novo recado');assert.equal(response.body.active,true);const announcementId=response.body.id;assert.equal(news.db.invox_announcements[0].created_by,ADMIN);
  news.db.invox_announcements.push({id:'33333333-3333-4333-8333-333333333333',title:'Recado desativado',message:'Não deve aparecer no jogo',active:false,published_at:'2026-11-15T00:00:00Z',created_by:ADMIN});
- response=await news.call('game-state',{},false,{headers:{Origin:''}});assert.equal(response.status,200);assert.equal(response.body.announcements.length,1);assert.equal(response.body.announcements[0].id,announcementId);assert.equal(response.body.installers.find(row=>row.platform==='windows').version,'1.1.0');assert.equal(response.body.installers.find(row=>row.platform==='android').available,false);assert(!response.text.includes('windows/1.1.0/test.exe'));assert(!response.text.includes('created_by'));assert(!response.text.includes('download_password_hash'));assert(!response.text.includes('contact'));
+ const published=Date.parse('2026-11-16T00:00:00Z');
+ response=await news.call('game-state',{installedAtMs:published},false,{headers:{Origin:''}});assert.equal(response.status,200);assert.equal(response.body.announcements.length,1);assert.equal(response.body.announcements[0].id,announcementId);assert.equal(response.body.installers.find(row=>row.platform==='windows').version,'1.1.0');assert.equal(response.body.installers.find(row=>row.platform==='android').available,false);assert(!response.text.includes('windows/1.1.0/test.exe'));assert(!response.text.includes('created_by'));assert(!response.text.includes('download_password_hash'));assert(!response.text.includes('contact'));
+ const cachedAudience=harness({publicCacheTtlMs:2000});
+ cachedAudience.db.invox_announcements.push({...news.db.invox_announcements[0],published_at:'2026-11-15T00:00:00Z'});
+ const beforeNotice=Date.parse('2026-11-14T12:34:56Z');
+ const afterNotice=Date.parse('2026-11-15T00:00:00.001Z');
+ response=await cachedAudience.call('game-state',{installedAtMs:beforeNotice},false,gameRequest);
+ assert.equal(response.status,200);assert.equal(response.body.announcementsScoped,true);
+ assert.deepEqual(response.body.announcements.map(row=>row.id),[announcementId]);
+ for(const payload of [{},{installedAtMs:afterNotice},{installedAtMs:published+1},{installedAtMs:0},{installedAtMs:'1'},{installedAtMs:1.2}]){
+  response=await cachedAudience.call('game-state',payload,false,gameRequest);
+  assert.equal(response.status,200);assert.deepEqual(response.body.announcements,[]);
+  assert.equal(response.body.installers[0].version,'1.1.0');
+ }
+ cachedAudience.db.invox_player_presence.push({installation_hash:createHash('sha256').update('invox-presence:v1:'+installationId).digest('hex'),first_seen_at:'2026-11-14T09:00:00Z'});
+ response=await cachedAudience.call('game-state',{installationId},false,gameRequest);
+ assert.deepEqual(response.body.announcements.map(row=>row.id),[announcementId]);
+ assert(!response.text.includes(installationId));
+ response=await cachedAudience.call('game-state',{installationId,installedAtMs:afterNotice},false,gameRequest);
+ assert.deepEqual(response.body.announcements,[],'a newer native install takes precedence over an older presence identity');
+ cachedAudience.controls.tableError='invox_player_presence';
+ response=await cachedAudience.call('game-state',{installationId},false,gameRequest);
+ assert.equal(response.status,200);assert.deepEqual(response.body.announcements,[]);
+ assert.equal(response.body.installers[0].version,'1.1.0');
  news.db.invox_site_settings[0].visibility='private';news.db.invox_site_settings[0].download_password_hash=hash;response=await news.call('game-state');assert.equal(response.status,200);assert.equal(response.body.visibility,'private');assert(!response.text.includes('pbkdf2'));
  response=await news.call('set-announcement-active',{id:announcementId,active:false});assert.equal(response.status,401);
- response=await news.call('set-announcement-active',{id:announcementId,active:false},true);assert.equal(response.status,200);assert.equal(response.body.active,false);response=await news.call('game-state');assert.equal(response.body.announcements.length,0);
+ response=await news.call('set-announcement-active',{id:announcementId,active:false},true);assert.equal(response.status,200);assert.equal(response.body.active,false);response=await news.call('game-state',{installedAtMs:published});assert.equal(response.body.announcements.length,0);
  response=await news.call('set-announcement-active',{id:announcementId,active:true},true);assert.equal(response.status,200);assert.equal(response.body.publishedAt,'2026-11-16T00:00:00Z');
  response=await news.call('admin-state',{},true);assert.equal(response.body.announcements.length,2);
  for(const invalid of [{title:''},{title:'x'.repeat(101)},{message:''},{message:'x'.repeat(2001)}]){response=await news.call('save-announcement',{title:'Título',message:'Aviso',...invalid},true);assert.equal(response.status,400);}

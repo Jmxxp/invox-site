@@ -1,0 +1,69 @@
+.player-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.player-search .field-group {
+  flex: 1;
+  margin: 0;
+}
+
+.player-status {
+  min-height: 24px;
+  margin: 13px 0 7px;
+}
+
+.player-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 19px;
+}
+
+.player-details { min-width: 0; }
+.player-name, .player-ban-reason { overflow-wrap: anywhere; }
+.player-name { font-size: 15px; }
+.player-id { margin: 5px 0; font: 12px ui-monospace, monospace; color: #c7afd7; overflow-wrap: anywhere; }
+.player-ban-reason { margin-top: 5px; color: #ffc1cb; }
+.player-row-actions { display: flex; align-items: center; gap: 10px; }
+
+.player-state {
+  padding: 5px 8px;
+  border: 1px solid #32624c;
+  border-radius: 5px;
+  color: #a1e0be;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.player-state.is-banned { border-color: #7e485b; color: #ffc1cb; }
+
+.player-dialog {
+  width: min(440px, calc(100% - 30px));
+  max-height: calc(100% - 30px);
+  margin: auto;
+  padding: 24px;
+  color: #f4e9ff;
+  background: #251431;
+  border: 1px solid #8d599e;
+}
+
+.player-dialog::backdrop { background: #0e0618cc; }
+.player-dialog p { margin: 12px 0; }
+#player-action-error { color: #ffc1cb; }
+
+@media (max-width: 590px) {
+  .player-search { gap: 8px; }
+  .player-row { flex-direction: column; align-items: stretch; gap: 9px; }
+  .player-row-actions { justify-content: space-between; }
+}

@@ -124,9 +124,10 @@
     var date = el('time', 'feedback-date', 'Recebido em ' + fullDate.format(new Date(item.receivedAt)) + ' · Brasília');
     date.dateTime = item.receivedAt;
     header.append(topline, el('h3', 'feedback-detail-name', item.name), date);
-    if (item.contact) {
+    var contactValue = typeof item.contact === 'string' ? item.contact.trim() : '';
+    if (contactValue) {
       var contact = el('p', 'feedback-contact');
-      contact.append(icon('fa-at'), document.createTextNode(item.contact));
+      contact.append(icon('fa-address-card'), el('strong', '', 'Contato informado'), el('span', '', contactValue));
       header.append(contact);
     }
     var message = el('div', 'feedback-message', item.message);

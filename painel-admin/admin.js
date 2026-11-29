@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   const pages = {
-    analytics: ['O INVOX em números', 'Acompanhe as visualizações do site e os downloads por plataforma.', 'Análises'],
+    analytics: ['O INVOX em números', 'Acompanhe os jogadores no jogo, as visualizações do site e os downloads por plataforma.', 'Análises'],
+    players: ['Contas dos jogadores', 'Consulte os perfis e gerencie o acesso ao jogo.', 'Jogadores'],
     feedback: ['Mensagens da comunidade', 'Ajuda, feedback e sugestões do site e do jogo.', 'Mensagens'],
     announcements: ['Recados para os jogadores', 'Publique avisos que aparecem dentro do jogo.', 'Recados'],
     access: ['Acesso ao site', 'Prepare a visibilidade e o acesso da próxima publicação.', 'Acesso ao site'],
@@ -80,6 +81,10 @@
   const loginStatus = document.getElementById('login-status');
   const retry = document.getElementById('auth-retry');
   const refreshButton = document.getElementById('refresh-admin');
+  const playerTotal = document.getElementById('players-total');
+  const playerOnline = document.getElementById('players-online');
+  const playerStatus = document.getElementById('players-status');
+  const playerNumber = new Intl.NumberFormat('pt-BR');
   let refreshPromise = null;
   let refreshTask = null;
   let authEpoch = 0;
@@ -127,7 +132,16 @@
   }
   function startAutoRefresh() {
     if (autoRefreshTimer !== null || typeof window.setInterval !== 'function') return;
-    autoRefreshTimer = window.setInterval(() => { if (!shell.hidden) refreshAdmin(false, false, true); }, 20000);
+    autoRefreshTimer = window.setInterval(() => { if (!shell.hidden && !document.hidden) refreshAdmin(false, false, true); }, 20000);
+  }
+  function updatePlayerSummary(players, unavailable = 'Métricas de jogadores indisponíveis no momento.') {
+    const valid = Number.isSafeInteger(players?.total) && Number.isSafeInteger(players?.online) &&
+      players.online >= 0 && players.total >= players.online;
+    if (playerTotal) playerTotal.textContent = valid ? playerNumber.format(players.total) : '—';
+    if (playerOnline) playerOnline.textContent = valid ? playerNumber.format(players.online) : '—';
+    if (playerStatus && playerStatus.textContent !== (valid ? '' : unavailable)) {
+      playerStatus.textContent = valid ? '' : unavailable;
+    }
   }
   updateNotificationControl();
   let authIdentity = null;
@@ -199,6 +213,7 @@
     closeSidebar();
     document.getElementById('admin-email').textContent = '';
     document.getElementById('summary-version').textContent = '—';
+    updatePlayerSummary(null, 'Aguardando dados do jogo.');
     password.value = '';
     window.AdminUI.lastState = null;
     document.dispatchEvent(new CustomEvent('invox:admin-clear'));
@@ -220,6 +235,7 @@
         if (epoch !== authEpoch) return;
         document.getElementById('admin-email').textContent = state.admin.username || state.admin.email;
         document.getElementById('summary-version').textContent = state.settings.version;
+        updatePlayerSummary(state.players);
         shell.hidden = false;
         authScreen.hidden = true;
         password.value = '';
@@ -235,12 +251,16 @@
       } catch (error) {
         if (epoch !== authEpoch) return;
         if (window.AdminUI.lastState && error.code !== 'unauthorized' && error.code !== 'forbidden') {
+          updatePlayerSummary(null, 'Sem conexão para atualizar a presença dos jogadores.');
           if (notificationStatus) notificationStatus.textContent = 'Sem conexão para atualizar. As mensagens carregadas foram preservadas; nova tentativa automática em instantes.';
           if (notify) toast(error.message || 'Não foi possível atualizar o painel. Os últimos dados continuam exibidos.', 'error');
           return;
         }
         clearAdmin();
-        authMessage(error.code === 'forbidden' ? 'Esta conta não tem permissão de administrador.' : (error.message || 'Não foi possível validar seu acesso. Tente novamente.'), true);
+        const message = error.code === 'forbidden' ? 'Esta conta não tem permissão de administrador.'
+          : error.code === 'unauthorized' ? 'Sua sessão expirou. Entre novamente para continuar.'
+          : error.message || 'Não foi possível validar seu acesso. Tente novamente.';
+        authMessage(message, true);
         retry.hidden = false;
       } finally {
         if (refreshTask === task) {

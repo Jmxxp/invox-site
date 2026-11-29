@@ -2,17 +2,21 @@
 
 O painel usa o mesmo Supabase do site oficial e exige o usuário e a senha cadastrados para o administrador. A autorização é conferida no servidor antes de carregar os dados.
 
-Na publicação, o endereço é `/admin/`. Para desenvolver, sirva a raiz do repositório por HTTP e abra `/painel-admin/`; abrir o HTML com `file://` não permite autenticação. Os recursos compartilhados ficam em `site-oficial/shared/` e o empacotamento ajusta os caminhos publicados.
+Na publicação, abra [invoxgame.dpdns.org/admin/](https://invoxgame.dpdns.org/admin/). Esse endereço encaminha ao painel publicado com o site no GitHub Pages. Para desenvolver, sirva a raiz do repositório por HTTP e abra `/painel-admin/`. A autenticação exige HTTP ou HTTPS. Os recursos compartilhados ficam em `site-oficial/shared/` e o empacotamento ajusta os caminhos publicados.
+
+## Jogadores e cosméticos
+
+Use **Jogadores** para buscar contas INVOX, examinar itens concedidos e administrar o acesso. A área **Catálogo** reúne os cosméticos nativos com filtros por nome ou identificador. Alterações de raridade, origem e visibilidade são registradas. O mesmo painel permite conceder e remover itens opcionais de um jogador, com confirmação e registro. O login Google no jogo cria o perfil do jogador. O acesso administrativo usa as credenciais do painel e a autorização separada no Supabase.
 
 ## Análises
 
-A área inicial exibe visualizações do site e downloads iniciados. Os filtros mostram Hoje (por hora), 7 dias, 30 dias e 12 meses, com intervalos no horário de Brasília. O gráfico permite consultar pontos pelo mouse ou teclado, e a tabela abaixo apresenta os valores completos.
+A área inicial exibe visualizações do site, downloads iniciados e jogadores. **Jogadores totais** conta as instalações que registraram presença após a atualização. **Online** conta as instalações vistas nos últimos dois minutos. O painel atualiza esses dois números a cada 20 segundos enquanto a aba está visível. Os filtros de visualizações e downloads mostram Hoje (por hora), 7 dias, 30 dias e 12 meses, com intervalos no horário de Brasília. O gráfico permite consultar pontos pelo mouse ou teclado, e a tabela abaixo apresenta os valores completos.
 
 Os downloads são separados em Windows, macOS e Android. A métrica registra a liberação do link pelo servidor; a conclusão da transferência no dispositivo não é confirmada. A contagem começa na ativação das análises e não reconstrói acessos anteriores. Acessos locais de desenvolvimento ficam fora das visualizações. Use **Atualizar** para consultar novamente.
 
 ## Feedbacks
 
-A lista traz as duzentas mensagens mais recentes do site e do jogo, identificadas como ajuda/feedback ou sugestão. Busque por nome, mensagem, tipo ou origem e combine o filtro de tipo com Novo/Tratado. Novos envios pedem apenas nome e conteúdo; contatos históricos são preservados para consulta. Selecionar um item não altera a classificação. Use **Salvar anotação** ou **Marcar como tratado/novo** para persistir a mudança. Essas ações não enviam uma resposta ao jogador.
+A lista traz as duzentas mensagens mais recentes do site e do jogo, identificadas como ajuda/feedback ou sugestão. Busque por nome, mensagem, tipo ou origem e combine o filtro de tipo com Novo/Tratado. Se o jogador informar um contato no INVOX 1.6.1, ele aparecerá no detalhe da mensagem. Selecionar um item mantém a classificação. **Salvar anotação** e **Marcar como tratado/novo** são ações internas do painel.
 
 O painel consulta novidades a cada vinte segundos enquanto estiver aberto e autorizado. Novas mensagens atualizam o contador lateral; registros da carga inicial e IDs já anunciados não disparam outro aviso na mesma sessão. **Ativar notificações do navegador** pede permissão somente após o clique. Não são enviados e-mails ou mensagens a outros canais.
 
@@ -21,6 +25,8 @@ O painel consulta novidades a cada vinte segundos enquanto estiver aberto e auto
 ## Recados no jogo
 
 Na área **Recados no jogo**, informe título e mensagem e use **Publicar para todos**. A publicação cria um ID novo. A lista permite desativar ou reativar os recados; reativar o mesmo ID não força novo aviso para quem já o fechou. O jogo aberto e conectado consulta até vinte recados ativos recentes. Não há notificação para um jogo fechado. Os limites são cem caracteres no título e dois mil na mensagem.
+
+Na mensagem, use `**texto**` para negrito e `[texto do link](https://exemplo.com)` para links. No INVOX 1.6.1, os links aparecem destacados em roxo e os recados recebidos ficam em **Configurações → Avisos**.
 
 As migrações `20261117193242_invox_game_feedback.sql` e `20261117194103_invox_game_announcements.sql` e a função `invox-api` versão 6 já estão implantadas no projeto INVOX. O teste HTTPS dos clientes do jogo confirmou gravação real de feedback e sugestão sem contato; os dois registros temporários foram removidos por UUID. A interface está publicada em https://jmxxp.github.io/invox-site/admin/, com Actions e recursos HTTPS conferidos. A função mesclada com multipart, Realtime e versões independentes foi publicada como versão 8. O teste visual de login administrativo no navegador não foi repetido. Consulte `../supabase/README.md`.
 

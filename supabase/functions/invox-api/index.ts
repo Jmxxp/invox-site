@@ -15,6 +15,7 @@ const PLATFORMS = ['windows', 'macos', 'android'];
 const EXTENSIONS = { windows: ['exe', 'msi', 'zip'], macos: ['dmg', 'pkg', 'zip'], android: ['apk'] };
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const INSTALLATION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DOWNLOAD_TOKEN = /^[a-f0-9]{64}$/;
 const ACCESS_CODE = /^(?:[A-Z0-9]{6}|INVOX-[A-F0-9]{64})$/;
 const SHORT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,6 +24,11 @@ const INSTALLER_COLUMNS = 'platform,path,file_name,size,version,updated_at,multi
 const ADMIN_COLUMNS = 'email,username,user_id,enabled';
 const FEEDBACK_COLUMNS = 'id,name,contact,message,kind,source,status,note,created_at,updated_at';
 const ANNOUNCEMENT_COLUMNS = 'id,title,message,active,published_at,updated_at';
+const COSMETIC_ID = /^[a-z][a-z0-9_-]{0,79}$/;
+const COSMETIC_SLOTS = ['shirt', 'outer', 'pants', 'shoes', 'back', 'head', 'face', 'ears', 'weapon_finish', 'knife_shape'];
+const COSMETIC_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+const COSMETIC_SOURCES = ['starter', 'store', 'achievement', 'event'];
+const MAX_COSMETICS = 2048;
 
 const SAFE_FAULTS = new WeakSet();
 function fault(code, message, status = 400) {
@@ -32,7 +38,10 @@ function fault(code, message, status = 400) {
 }
 function unavailable() { return fault('offline', 'Serviço temporariamente indisponível. Tente novamente.', 503); }
 function invalidInput() { return fault('invalid_input', 'Confira os dados informados e tente novamente.'); }
+function invalidPlayerSession() { return fault('invalid_session', 'Sua sessão expirou. Entre novamente com o Google.', 401); }
+function googleRequired() { return fault('google_required', 'Entre com o Google para acessar sua conta no INVOX.', 403); }
 function resultData(result) { if (result.error || result.data == null) throw unavailable(); return result.data; }
+function bearerToken(request) { return /^Bearer ([^\s]{1,16384})$/i.exec(request.headers.get('authorization') || '')?.[1]; }
 function base64url(bytes) { return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); }
 function unbase64url(value) {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw unavailable();
@@ -164,6 +173,44 @@ function publishedInstaller(item) {
 }
 function feedbackOutput(item) { return { id: item.id, name: item.name, contact: item.contact || '', message: item.message, kind: item.kind || 'feedback', source: item.source || 'site', status: item.status, note: item.note, receivedAt: item.created_at, updatedAt: item.updated_at }; }
 function announcementOutput(item) { return { id: item.id, title: item.title, message: item.message, active: item.active, publishedAt: item.published_at, updatedAt: item.updated_at }; }
+
+function playerOutput(account) {
+  if (typeof account?.id !== 'string' || !UUID.test(account.id) || typeof account.displayName !== 'string' || !account.displayName.trim()
+    || typeof account.createdAt !== 'string' || !Number.isFinite(Date.parse(account.createdAt))) throw unavailable();
+  return { id: account.id, displayName: account.displayName, createdAt: account.createdAt };
+}
+
+function adminPlayerOutput(account) {
+  const player = playerOutput(account);
+  const { bannedAt, banReason } = account;
+  if (bannedAt !== null && (typeof bannedAt !== 'string' || !Number.isFinite(Date.parse(bannedAt)))) throw unavailable();
+  if (banReason !== null && typeof banReason !== 'string') throw unavailable();
+  return { ...player, bannedAt, banReason };
+}
+
+function validRevision(value) { return Number.isSafeInteger(value) && value >= 0; }
+function validCosmeticId(value) { return typeof value === 'string' && COSMETIC_ID.test(value); }
+function boundedText(value, length) {
+  return typeof value === 'string' && !/[\x00-\x1f\x7f]/.test(value) && Array.from(value.trim()).length <= length;
+}
+function unexpectedFields(body, fields) { return Object.keys(body).some(key => key !== 'action' && !fields.includes(key)); }
+function cosmeticOutput(value) {
+  if (!validCosmeticId(value?.id) || !validCosmeticId(value.nativeId) || !COSMETIC_SLOTS.includes(value.slot)
+    || !COSMETIC_RARITIES.includes(value.rarity) || !COSMETIC_SOURCES.includes(value.source)
+    || !boundedText(value.name, 96) || !value.name.trim() || typeof value.active !== 'boolean') throw unavailable();
+  return { id: value.id, slot: value.slot, nativeId: value.nativeId, name: value.name, rarity: value.rarity, source: value.source, active: value.active };
+}
+function cosmeticList(value, max = MAX_COSMETICS) {
+  if (!Array.isArray(value) || value.length > max) throw unavailable();
+  const items = value.map(cosmeticOutput);
+  if (new Set(items.map(item => item.id)).size !== items.length) throw unavailable();
+  return items;
+}
+function ownedCosmetics(value) {
+  if (!Array.isArray(value) || value.length > MAX_COSMETICS || !value.every(validCosmeticId)
+    || new Set(value).size !== value.length) throw unavailable();
+  return value;
+}
 
 export function createHandler(dependencies) {
   const { service, createAuthClient, rateSecret } = dependencies;
@@ -403,25 +450,173 @@ export function createHandler(dependencies) {
     return admin;
   }
   async function authenticate(request) {
-    const authorization = request.headers.get('authorization') || '';
-    const token = /^Bearer ([^\s]{1,16384})$/i.exec(authorization)?.[1];
+    const token = bearerToken(request);
     if (!token) throw fault('unauthorized', 'Entre no painel para continuar.', 401);
     await rateLimit(request, 'admin_auth', 60, 120);
     const result = await service.auth.getUser(token);
     if (result.error || !result.data?.user) throw fault('unauthorized', 'Sua sessão expirou. Entre novamente.', 401);
     return lookupAdmin(result.data.user);
   }
+  async function authenticatePlayer(request, scope) {
+    const token = bearerToken(request);
+    if (!token || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw invalidPlayerSession();
+    await rateLimit(request, scope, 60, 120);
+    const result = await service.auth.getUser(token);
+    if (result.error) {
+      if ([401, 403].includes(result.error.status) || ['bad_jwt', 'session_not_found', 'user_not_found'].includes(result.error.code)) throw invalidPlayerSession();
+      throw unavailable();
+    }
+    const user = result.data?.user;
+    if (typeof user?.id !== 'string' || !UUID.test(user.id) || user.is_anonymous) throw invalidPlayerSession();
+    // Supabase Auth has verified the token. AMR proves this session used OAuth;
+    // the database separately checks the user's linked Google identity.
+    let methods;
+    try { methods = JSON.parse(new TextDecoder().decode(unbase64url(token.split('.')[1]))).amr; }
+    catch { throw invalidPlayerSession(); }
+    if (!Array.isArray(methods) || !methods.some(method => method === 'oauth' || method?.method === 'oauth')) throw googleRequired();
+    return user.id;
+  }
+  function requireActivePlayer(result) {
+    if (result.status === 'banned') throw fault('account_banned', 'Esta conta está banida do INVOX.', 403);
+    if (result.status === 'google_required') throw googleRequired();
+    if (result.status !== 'active') throw unavailable();
+  }
+  async function playerBootstrap(request, body) {
+    if (Object.keys(body).length !== 1) throw invalidInput();
+    const userId = await authenticatePlayer(request, 'player_bootstrap');
+    const profile = resultData(await service.rpc('invox_player_bootstrap', { p_user_id: userId }));
+    requireActivePlayer(profile);
+    const account = playerOutput(profile.account);
+    if (account.id !== userId) throw unavailable();
+    return { account };
+  }
+  async function playerCosmetics(request, body) {
+    const { catalogRevision = null, inventoryRevision = null } = body;
+    if (unexpectedFields(body, ['catalogRevision', 'inventoryRevision'])
+      || (catalogRevision !== null && !validRevision(catalogRevision))
+      || (inventoryRevision !== null && !validRevision(inventoryRevision))) throw invalidInput();
+    const userId = await authenticatePlayer(request, 'player_cosmetics');
+    const data = resultData(await service.rpc('invox_player_cosmetics_snapshot', {
+      p_user_id: userId, p_catalog_revision: catalogRevision, p_inventory_revision: inventoryRevision,
+    }));
+    requireActivePlayer(data);
+    if (!validRevision(data.catalogRevision) || !validRevision(data.inventoryRevision)) throw unavailable();
+    return {
+      catalogRevision: data.catalogRevision,
+      inventoryRevision: data.inventoryRevision,
+      ...(catalogRevision !== data.catalogRevision ? { items: cosmeticList(data.items) } : {}),
+      ...(inventoryRevision !== data.inventoryRevision ? { ownedItemIds: ownedCosmetics(data.ownedItemIds) } : {}),
+    };
+  }
+  async function playerAdminRpc(name, args) {
+    const result = await service.rpc(name, args);
+    if (result.error?.code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
+    if (result.error?.code === 'P0002') throw fault('player_not_found', 'Conta não encontrada.', 404);
+    if (result.error?.code === '22023') throw invalidInput();
+    return resultData(result);
+  }
+  async function listPlayers(body, admin) {
+    const { query = '', limit = 50, after = null } = body;
+    if (typeof query !== 'string' || Array.from(query.trim()).length > 80 || /[\x00-\x1f\x7f]/.test(query)
+      || !Number.isInteger(limit) || limit < 1 || limit > 100 || (after !== null && (typeof after !== 'string' || !UUID.test(after)))) throw invalidInput();
+    const result = await playerAdminRpc('invox_admin_players_list', { p_admin_id: admin.user_id, p_query: query.trim(), p_limit: limit, p_after: after });
+    if (!Array.isArray(result.players) || result.players.length > limit
+      || (result.nextCursor !== null && (typeof result.nextCursor !== 'string' || !UUID.test(result.nextCursor)))) throw unavailable();
+    return { players: result.players.map(adminPlayerOutput), nextCursor: result.nextCursor };
+  }
+  async function setPlayerBan(body, admin) {
+    const { playerId, banned, reason = '' } = body;
+    if (typeof playerId !== 'string' || !UUID.test(playerId) || typeof banned !== 'boolean' || typeof reason !== 'string'
+      || Array.from(reason.trim()).length > 240 || /[\x00-\x1f\x7f]/.test(reason)) throw invalidInput();
+    const status = banned ? 'banned' : 'active';
+    const result = await playerAdminRpc('invox_admin_player_set_banned', { p_admin_id: admin.user_id, p_user_id: playerId, p_banned: banned, p_reason: reason.trim() });
+    const account = adminPlayerOutput(result.account);
+    if (result.status !== status || account.id !== playerId.toLowerCase() || Boolean(account.bannedAt) !== banned) throw unavailable();
+    return { status, account };
+  }
+  async function cosmeticAdminRpc(name, args) {
+    const result = await service.rpc(name, args);
+    const { code, message } = result.error || {};
+    if (code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
+    if (code === 'P0002') throw fault('inventory_not_found', 'Conta ou item não encontrado.', 404);
+    if (code === '22023') throw invalidInput();
+    if (code === '23505' && message === 'invox_request_conflict') throw fault('request_conflict', 'Esta solicitação já tem outros dados. Atualize o inventário e tente novamente.', 409);
+    if (code === '55000' && message === 'invox_account_banned') throw fault('account_banned', 'Restaure o acesso desta conta para alterar seu inventário.', 409);
+    if (code === '55000' && message === 'invox_starter_item') throw fault('starter_item', 'O acesso aos itens iniciais é definido pelo catálogo.', 409);
+    return resultData(result);
+  }
+  async function adminCosmeticsList(body, admin) {
+    const { query = '', limit = 50, after = null } = body;
+    if (unexpectedFields(body, ['query', 'limit', 'after']) || !boundedText(query, 80) || !Number.isInteger(limit) || limit < 1 || limit > 100
+      || (after !== null && !validCosmeticId(after))) throw invalidInput();
+    const data = await cosmeticAdminRpc('invox_admin_cosmetics_list', { p_admin_id: admin.user_id, p_query: query.trim(), p_limit: limit, p_after: after });
+    if (!validRevision(data.catalogRevision) || (data.nextCursor !== null && !validCosmeticId(data.nextCursor))) throw unavailable();
+    return { catalogRevision: data.catalogRevision, items: cosmeticList(data.items, limit), nextCursor: data.nextCursor };
+  }
+  async function adminPlayerCosmetics(body, admin) {
+    if (unexpectedFields(body, ['playerId']) || typeof body.playerId !== 'string' || !UUID.test(body.playerId)) throw invalidInput();
+    const data = await cosmeticAdminRpc('invox_admin_player_cosmetics', { p_admin_id: admin.user_id, p_user_id: body.playerId });
+    const ownedItemIds = ownedCosmetics(data.ownedItemIds);
+    const items = cosmeticList(data.items);
+    const ids = new Set(ownedItemIds);
+    if (!validRevision(data.inventoryRevision) || items.length !== ids.size || items.some(item => !ids.has(item.id))) throw unavailable();
+    return { inventoryRevision: data.inventoryRevision, ownedItemIds, items };
+  }
+  async function setPlayerCosmetic(body, admin) {
+    const { playerId, itemId, owned, requestId, reason = '' } = body;
+    if (unexpectedFields(body, ['playerId', 'itemId', 'owned', 'requestId', 'reason'])
+      || typeof playerId !== 'string' || !UUID.test(playerId) || !validCosmeticId(itemId) || typeof owned !== 'boolean'
+      || typeof requestId !== 'string' || !UUID.test(requestId) || !boundedText(reason, 240)) throw invalidInput();
+    const data = await cosmeticAdminRpc('invox_admin_player_cosmetic_set', {
+      p_admin_id: admin.user_id, p_user_id: playerId, p_item_id: itemId, p_owned: owned, p_request_id: requestId, p_reason: reason.trim(),
+    });
+    if (data.itemId !== itemId || typeof data.owned !== 'boolean' || typeof data.changed !== 'boolean'
+      || typeof data.replayed !== 'boolean' || !validRevision(data.inventoryRevision)) throw unavailable();
+    return { itemId, owned: data.owned, changed: data.changed, replayed: data.replayed, inventoryRevision: data.inventoryRevision };
+  }
+  async function updateCosmetic(body, admin) {
+    const { itemId, rarity, source, active, requestId, reason = '' } = body;
+    if (unexpectedFields(body, ['itemId', 'rarity', 'source', 'active', 'requestId', 'reason'])
+      || !validCosmeticId(itemId) || !COSMETIC_RARITIES.includes(rarity) || !COSMETIC_SOURCES.includes(source) || typeof active !== 'boolean'
+      || typeof requestId !== 'string' || !UUID.test(requestId) || !boundedText(reason, 240)) throw invalidInput();
+    const data = await cosmeticAdminRpc('invox_admin_cosmetic_update', {
+      p_admin_id: admin.user_id, p_item_id: itemId, p_rarity: rarity, p_source: source, p_active: active, p_request_id: requestId, p_reason: reason.trim(),
+    });
+    const item = cosmeticOutput(data.item);
+    if (item.id !== itemId || typeof data.changed !== 'boolean' || typeof data.replayed !== 'boolean' || !validRevision(data.catalogRevision)) throw unavailable();
+    return { item, changed: data.changed, replayed: data.replayed, catalogRevision: data.catalogRevision };
+  }
   async function adminState(admin) {
     await opportunisticCleanup(admin);
-    const [settings, installerRows, feedbackResult, storage, history, announcementRows, downloadCodes, codePool, installerReplacements] = await Promise.all([
+    const [settings, installerRows, feedbackResult, storage, history, announcementRows, downloadCodes, codePool, installerReplacements, players] = await Promise.all([
       getSettings(), installers(), service.from('invox_feedbacks').select(FEEDBACK_COLUMNS).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200),
       multipartRpc('invox_storage_status', { p_budget_bytes: storageBudgetBytes }),
       multipartRpc('invox_installer_history_list', { p_admin_id: admin.user_id, p_limit: 100 }), announcements(),
       accessRpc('invox_download_codes_list', { p_admin_id: admin.user_id, p_limit: 100 }), downloadCodePool(admin),
-      multipartRpc('invox_installer_replacements_list', { p_admin_id: admin.user_id })
+      multipartRpc('invox_installer_replacements_list', { p_admin_id: admin.user_id }), playerCounts()
     ]);
     if (!Array.isArray(history) || !Array.isArray(downloadCodes) || !Array.isArray(installerReplacements)) throw unavailable();
-    return { admin: { username: admin.username, email: admin.email }, settings: settingsOutput(settings, uploadLimitBytes), installers: installerRows.map(installerOutput), feedbacks: resultData(feedbackResult).map(feedbackOutput), storage, history, announcements: announcementRows.map(announcementOutput), downloadCodes, codePool, installerReplacements };
+    return { admin: { username: admin.username, email: admin.email }, settings: settingsOutput(settings, uploadLimitBytes), installers: installerRows.map(installerOutput), feedbacks: resultData(feedbackResult).map(feedbackOutput), storage, history, announcements: announcementRows.map(announcementOutput), downloadCodes, codePool, installerReplacements, players };
+  }
+  async function playerCounts() {
+    // The optional metric must not make the rest of the admin state unavailable.
+    try {
+      const { data, error } = await service.rpc('invox_player_counts');
+      if (!error && Number.isSafeInteger(data?.total) && Number.isSafeInteger(data?.online)
+        && data.online >= 0 && data.total >= data.online) return { total: data.total, online: data.online };
+    } catch { /* The admin UI can show that counts are unavailable. */ }
+    return null;
+  }
+  async function playerHeartbeat(request, body) {
+    if (typeof body.installationId !== 'string' || !INSTALLATION_UUID.test(body.installationId)
+      || Object.keys(body).length !== 2) throw invalidInput();
+    await rateLimit(request, 'player_heartbeat', 60, 240);
+    const hash = await presenceHash(body.installationId);
+    const { error } = await service.rpc('invox_player_heartbeat', { p_installation_hash: hash });
+    if (error) throw unavailable();
+  }
+  function presenceHash(installationId) {
+    return sha256(`invox-presence:v1:${installationId}`, cryptography);
   }
   async function login(request, body) {
     await rateLimit(request, 'admin_login', 900, 10);
@@ -453,6 +648,26 @@ export function createHandler(dependencies) {
       const item = rows.find(row => row.platform === platform);
       return { platform, available: Boolean(item), ...(item ? { fileName: item.file_name, size: Number(item.size), version: item.version, updatedAt: item.updated_at } : {}) };
     }), announcements: active.map(item => ({ id: item.id, title: item.title, message: item.message, publishedAt: item.published_at })) };
+  }
+  async function noticeInstallationTime(body) {
+    const requestTime = Date.parse(now());
+    const valid = value => Number.isSafeInteger(value) && value > 0 && value <= requestTime;
+    if (body.installedAtMs !== undefined) return valid(body.installedAtMs) ? body.installedAtMs : null;
+    if (typeof body.installationId !== 'string' || !INSTALLATION_UUID.test(body.installationId)) return null;
+    try {
+      const hash = await presenceHash(body.installationId);
+      const result = await service.from('invox_player_presence').select('first_seen_at').eq('installation_hash', hash).maybeSingle();
+      const firstSeen = Date.parse(result.data?.first_seen_at);
+      return !result.error && valid(firstSeen) ? firstSeen : null;
+    } catch {
+      return null;
+    }
+  }
+  async function gameStateForInstallation(body) {
+    const state = await cachedPublic('game-state', gameState);
+    const installed = state.announcements.length ? await noticeInstallationTime(body) : null;
+    return { ...state, announcementsScoped: true, announcements: installed === null ? [] :
+      state.announcements.filter(item => Date.parse(item.publishedAt) >= installed) };
   }
   async function downloadWithCode(body) {
     if (typeof body.code !== 'string') throw invalidInput();
@@ -583,16 +798,23 @@ export function createHandler(dependencies) {
     if (result.error) throw unavailable();
     return { cleared: true };
   }
-  async function feedback(request, body) {
+  async function feedback(request, body, withContact = false) {
     await rateLimit(request, 'feedback', 3600, 5);
     if (typeof body.name !== 'string' || typeof body.message !== 'string' || (body.website !== undefined && (typeof body.website !== 'string' || body.website !== ''))) throw invalidInput();
     const name = body.name.trim(), message = body.message.trim();
     const kind = body.kind === undefined ? 'feedback' : body.kind;
     const source = body.source === undefined ? 'site' : body.source;
     if (Array.from(name).length < 2 || Array.from(name).length > 80 || Array.from(message).length < 10 || Array.from(message).length > 2000 || !['feedback', 'suggestion'].includes(kind) || !['site', 'game'].includes(source)) throw invalidInput();
-    // Older clients may still send contact. New submissions never collect or
-    // persist it; the nullable column preserves existing historical records.
-    const data = resultData(await service.from('invox_feedbacks').insert({ name, message, kind, source }).select('id').single());
+    const row = { name, message, kind, source };
+    if (withContact) {
+      if (source !== 'game' || body.contactConsent !== true || typeof body.contact !== 'string'
+        || body.contact.length > 400 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(body.contact)) throw invalidInput();
+      const contact = body.contact.trim();
+      const length = Array.from(contact).length;
+      if (length < 3 || length > 200) throw invalidInput();
+      Object.assign(row, { contact });
+    }
+    const data = resultData(await service.from('invox_feedbacks').insert(row).select('id').single());
     return { id: data.id };
   }
   async function saveAccess(body) {
@@ -776,19 +998,29 @@ export function createHandler(dependencies) {
       const body = await readBody(request, bodyTimeoutMs);
       switch (body.action) {
         case 'state': await rateLimit(request, 'public_state', 60, 120); return json(await cachedPublic('state', publicState));
-        case 'game-state': await rateLimit(request, 'game_state', 60, 120); return json(await cachedPublic('game-state', gameState));
+        case 'game-state': await rateLimit(request, 'game_state', 60, 120); return json(await gameStateForInstallation(body));
+        case 'player-bootstrap': return json(await playerBootstrap(request, body));
+        case 'player-cosmetics': return json(await playerCosmetics(request, body));
+        case 'player-heartbeat': await playerHeartbeat(request, body); return new Response(null, { status: 204, headers });
         case 'track-view': return json(await trackView(request, body));
         case 'login': return json(await login(request, body));
         case 'download': return json(await download(request, body));
         case 'download-part': return json(await downloadPart(request, body));
         case 'logout-download': return json(await logoutDownload(request, body));
         case 'feedback': return json(await feedback(request, body), 201);
+        case 'game-feedback-with-contact': return json(await feedback(request, body, true), 201);
       }
-      if (!['admin-state', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
+      if (!['admin-state', 'admin-players-list', 'admin-player-set-banned', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-player-cosmetic-set', 'admin-cosmetic-update', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
       const admin = await authenticate(request);
-      if (!['admin-state', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
+      if (!['admin-state', 'admin-players-list', 'admin-cosmetics-list', 'admin-player-cosmetics', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
       switch (body.action) {
         case 'admin-state': return json(await adminState(admin));
+        case 'admin-players-list': return json(await listPlayers(body, admin));
+        case 'admin-player-set-banned': return json(await setPlayerBan(body, admin));
+        case 'admin-cosmetics-list': return json(await adminCosmeticsList(body, admin));
+        case 'admin-player-cosmetics': return json(await adminPlayerCosmetics(body, admin));
+        case 'admin-player-cosmetic-set': return json(await setPlayerCosmetic(body, admin));
+        case 'admin-cosmetic-update': return json(await updateCosmetic(body, admin));
         case 'analytics': return json(await analytics(body));
         case 'reset-analytics': return json(await resetAnalytics(admin));
         case 'save-access': return json(await saveAccess(body));

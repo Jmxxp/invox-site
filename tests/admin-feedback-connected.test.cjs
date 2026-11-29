@@ -32,6 +32,7 @@ const count=id=>nodes.get(id).textContent;
 const flush=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  assert.equal(get().items.length,0);dispatch('invox:admin-state',{feedbacks:items});assert.equal(list.children[0].dataset.feedbackId,'new');assert.equal(count('stat-new'),'2');
+ assert(!detail.children[0].children.some(node=>node.className==='feedback-contact'));
  const payload='<img src=x onerror=alert(1)> fixture';nodes.get('reply-note').value=payload;nodes.get('reply-note').emit('input');
  const editing=nodes.get('reply-note');editing.focus();editing.setSelectionRange(3,9,'backward');editing.scrollTop=19;
  dispatch('invox:admin-state',{feedbacks:items.map(row=>({...row,note:'Anotação remota'}))});
@@ -41,6 +42,8 @@ const flush=()=>new Promise(r=>setImmediate(r));
  fail=false;button('mark-answered').emit('click');await flush();assert.equal(count('stat-new'),'1');assert.equal(count('stat-answered'),'1');assert.equal(get().items.find(r=>r.id==='new').note,payload);assert.equal(calls.at(-1).status,'answered');
  nodes.get('reply-note').value='Anotação persistida';nodes.get('reply-note').emit('input');button('save-note').emit('click');await flush();assert.equal(calls.at(-1).status,'answered');assert.equal(get().items.find(r=>r.id==='new').note,'Anotação persistida');
  search.value='FISICA';search.emit('input');assert.equal(get().selectedId,'old');assert.equal(list.children.length,1);
+ const contact=detail.children[0].children.find(node=>node.className==='feedback-contact');
+ assert.equal(contact.children[1].textContent,'Contato informado');assert.equal(contact.children[2].textContent,'fixture02@example.test');
  search.value='';search.emit('input');kindFilter.value='suggestion';kindFilter.emit('change');assert.equal(list.children.length,1);assert.equal(get().selectedId,'old');
  kindFilter.value='feedback';kindFilter.emit('change');assert.equal(list.children.length,1);assert.equal(get().selectedId,'new');assert(!JSON.stringify(detail.children).includes('fixture02@example.test'));
  pauseSave=true;button('save-note').emit('click');await flush();const toastCount=toasts.length;
