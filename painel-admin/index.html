@@ -17,21 +17,21 @@
   <link rel="stylesheet" href="announcements.css?v=20261117-lobby-preview">
   <link rel="stylesheet" href="access.css?v=20261117-short-tokens">
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
-  <link rel="stylesheet" href="players.css?v=20261129-birthday">
-  <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
+  <link rel="stylesheet" href="players.css?v=20261130-ranking">
+  <link rel="stylesheet" href="player-inventory.css?v=20261130-mythic">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
-  <script defer src="../site-oficial/shared/invox-client.js?v=20261128-player-cosmetics"></script>
+  <script defer src="../site-oficial/shared/invox-client.js?v=20261130-ranking"></script>
   <script defer src="admin.js?v=20261129-economy"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="players.js?v=20261129-birthday"></script>
+  <script defer src="players.js?v=20261130-ranking"></script>
   <script defer src="cosmetic-catalog.js?v=20261129-economy"></script>
-  <script defer src="player-inventory.js?v=20261129-economy"></script>
+  <script defer src="player-inventory.js?v=20261130-mythic"></script>
   <script defer src="reward-codes.js?v=20261129-economy"></script>
-  <script defer src="commerce.js?v=20261129-birthday"></script>
+  <script defer src="commerce.js?v=20261130-mythic"></script>
   <script defer src="birthday.js?v=20261129-birthday"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
@@ -164,7 +164,7 @@
               <h4 id="cosmetic-action-title"></h4>
               <p id="cosmetic-action-description" class="field-hint"></p>
               <div id="cosmetic-metadata" class="cosmetic-metadata" hidden>
-                <div class="field-group"><label for="cosmetic-rarity">Raridade</label><select id="cosmetic-rarity"><option value="common">Comum</option><option value="uncommon">Incomum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="legendary">Lendário</option></select></div>
+                <div class="field-group"><label for="cosmetic-rarity">Raridade</label><select id="cosmetic-rarity"><option value="common">Comum</option><option value="uncommon" hidden>Comum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="mythic">Mítico</option><option value="legendary">Lendário</option></select></div>
                 <div class="field-group"><label for="cosmetic-source">Origem</label><select id="cosmetic-source"><option value="starter">Inicial</option><option value="store">Loja</option><option value="achievement">Conquista</option><option value="event">Evento</option></select></div>
                 <label class="cosmetic-visibility" for="cosmetic-active"><input id="cosmetic-active" type="checkbox"> Disponível no catálogo</label>
               </div>
@@ -346,7 +346,7 @@
               <h3>Classificação do item</h3>
               <div class="commerce-two">
                 <div class="field-group"><label for="commerce-item-source">Origem</label><select id="commerce-item-source"><option value="starter">Inicial</option><option value="store">Loja</option><option value="achievement">Conquista</option><option value="event">Evento</option></select></div>
-                <div class="field-group"><label for="commerce-item-rarity">Raridade</label><select id="commerce-item-rarity"><option value="common">Comum</option><option value="uncommon">Incomum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="legendary">Lendário</option></select></div>
+                <div class="field-group"><label for="commerce-item-rarity">Raridade</label><select id="commerce-item-rarity"><option value="common">Comum</option><option value="uncommon" hidden>Comum</option><option value="rare">Raro</option><option value="epic">Épico</option><option value="mythic">Mítico</option><option value="legendary">Lendário</option></select></div>
               </div>
               <label class="commerce-toggle"><input id="commerce-item-active" type="checkbox">Ativo no catálogo</label>
               <p id="commerce-item-rule" class="field-hint"></p>

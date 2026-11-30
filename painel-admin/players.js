@@ -30,6 +30,8 @@
   let loading = false;
   let saving = false;
   let selectedId = null;
+  let selectedAction = 'ban';
+  let rankingRequestId = null;
   let epoch = 0;
 
   function element(tag, className, text) {
@@ -75,7 +77,13 @@
       birthday.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-player-birthday', {
         detail: { player, trigger: birthday },
       })));
-      actions.append(state, button, inventory, birthday);
+      const ranking = element('button', 'button button-ghost button-small', player.leaderboardExcluded ? 'Restaurar ranking' : 'Excluir do ranking');
+      ranking.type = 'button';
+      ranking.dataset.rankingPlayerId = player.id;
+      ranking.setAttribute('aria-label', `${ranking.textContent}: ${player.displayName || 'jogador'}`);
+      ranking.addEventListener('click', () => openAction(player.id, 'ranking'));
+      if (player.leaderboardExcluded) details.append(element('p', 'player-ranking-note', 'Fora dos rankings de nível e moedas'));
+      actions.append(state, button, inventory, birthday, ranking);
       row.append(details, actions);
       return row;
     });
@@ -113,10 +121,12 @@
     }
   }
 
-  function openAction(id) {
+  function openAction(id, action = 'ban') {
     const player = players.get(id);
     if (!authorized || !player || dialog.open) return;
     selectedId = id;
+    selectedAction = action;
+    rankingRequestId = action === 'ranking' ? crypto.randomUUID() : null;
     const banning = !player.bannedAt;
     actionTitle.textContent = banning ? 'Banir esta conta?' : 'Restaurar acesso desta conta?';
     actionCopy.textContent = banning
@@ -126,6 +136,15 @@
     reason.value = '';
     actionError.textContent = '';
     confirm.textContent = banning ? 'Banir conta' : 'Desbanir conta';
+    if (action === 'ranking') {
+      const excluding = !player.leaderboardExcluded;
+      actionTitle.textContent = excluding ? 'Excluir dos rankings?' : 'Restaurar nos rankings?';
+      actionCopy.textContent = excluding
+        ? `${player.displayName} deixará de aparecer nos rankings de nível e moedas. A conta continuará ativa e manterá saldo, XP e itens.`
+        : `${player.displayName} voltará a aparecer nos rankings conforme seu nível e saldo atuais.`;
+      reasonField.hidden = false;
+      confirm.textContent = excluding ? 'Excluir dos rankings' : 'Restaurar nos rankings';
+    }
     dialog.showModal();
     cancel.focus();
   }
@@ -135,7 +154,8 @@
     const id = selectedId;
     selectedId = null;
     if (!authorized || panel.hidden) return;
-    const target = Array.from(list.querySelectorAll('button')).find(button => button.dataset.playerId === id);
+    const target = Array.from(list.querySelectorAll('button')).find(button => selectedAction === 'ranking'
+      ? button.dataset.rankingPlayerId === id : button.dataset.playerId === id);
     (target || queryInput).focus();
   }
 
@@ -155,13 +175,16 @@
     confirm.disabled = true;
     actionError.textContent = '';
     try {
-      const result = await api.adminPlayerSetBanned({playerId: player.id, banned, reason: banned ? reason.value.trim() : ''});
+      const ranking = selectedAction === 'ranking';
+      const result = ranking
+        ? await api.adminPlayerRankingSet({playerId:player.id, excluded:!player.leaderboardExcluded, requestId:rankingRequestId, reason:reason.value.trim()})
+        : await api.adminPlayerSetBanned({playerId: player.id, banned, reason: banned ? reason.value.trim() : ''});
       if (requestEpoch !== epoch) return;
       if (result.account?.id !== player.id) throw new Error('O servidor retornou uma conta inesperada.');
       players.set(player.id, result.account);
       render();
       closeAction();
-      window.AdminUI?.toast(banned ? 'Conta banida.' : 'Conta desbanida.');
+      window.AdminUI?.toast(ranking ? (result.account.leaderboardExcluded ? 'Jogador excluído dos rankings.' : 'Jogador restaurado nos rankings.') : (banned ? 'Conta banida.' : 'Conta desbanida.'));
     } catch (error) {
       if (requestEpoch === epoch) actionError.textContent = error.message || 'Não foi possível atualizar o acesso.';
     } finally {
@@ -203,6 +226,7 @@
     query = queryInput.value = status.textContent = reason.value = '';
     cursor = null;
     selectedId = null;
+    rankingRequestId = null;
     players.clear();
     searchButton.disabled = more.disabled = cancel.disabled = confirm.disabled = false;
     panel.setAttribute('aria-busy', 'false');

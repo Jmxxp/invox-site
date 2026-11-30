@@ -31,7 +31,7 @@
   const confirm = byId('action-confirm');
   const cancel = byId('action-cancel');
   const close = byId('close');
-  const rarityNames = {common:'Comum', uncommon:'Incomum', rare:'Raro', epic:'Épico', legendary:'Lendário'};
+  const rarityNames = {common:'Comum', uncommon:'Comum', rare:'Raro', epic:'Épico', mythic:'Mítico', legendary:'Lendário'};
   const sourceNames = {starter:'Inicial', store:'Loja', achievement:'Conquista', event:'Evento'};
   const slots = window.AdminCatalog.categories;
 

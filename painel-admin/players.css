@@ -67,3 +67,5 @@
   .player-row { flex-direction: column; align-items: stretch; gap: 9px; }
   .player-row-actions { justify-content: space-between; }
 }
+
+.player-ranking-note { margin-top: 6px; color: #d4b5f3; font-size: 12px; }

@@ -21,7 +21,7 @@
   const MAX_ITEMS = 20;
   const number = new Intl.NumberFormat('pt-BR');
   const origin = { starter: 'Inicial', store: 'Loja', achievement: 'Conquista', event: 'Evento' };
-  const rarity = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário' };
+  const rarity = { common: 'Comum', uncommon: 'Comum', rare: 'Raro', epic: 'Épico', mythic: 'Mítico', legendary: 'Lendário' };
   const defaultDaily = { enabled: false, coins: 0, itemId: null };
   const catalogue = new Map();
   const prices = new Map();

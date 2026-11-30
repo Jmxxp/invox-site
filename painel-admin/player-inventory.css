@@ -58,11 +58,12 @@
 .cosmetic-item-name, .cosmetic-id { overflow-wrap: anywhere; }
 .cosmetic-row p.cosmetic-id { color: #c4acd0; font-family: ui-monospace, monospace; font-size: 11px; margin: 3px 0; }
 .cosmetic-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.cosmetic-rarity { color: #d9c6e5; font-weight: 650; }
-.rarity-uncommon { color: #9de3bb; }
-.rarity-rare { color: #9ac9fa; }
-.rarity-epic { color: #e1b0ff; }
-.rarity-legendary { color: #ffd18f; }
+.cosmetic-rarity { color: #a3a7b1; font-weight: 650; }
+.rarity-common, .rarity-uncommon { color: #a3a7b1; }
+.rarity-rare { color: #47a8ff; }
+.rarity-epic { color: #b86aff; }
+.rarity-mythic { color: #ff405c; }
+.rarity-legendary { color: #ffd157; }
 
 .cosmetic-confirm { margin-bottom: 16px; border-color: #b77cd98c; }
 .cosmetic-confirm .field-group { margin-top: 10px; }
