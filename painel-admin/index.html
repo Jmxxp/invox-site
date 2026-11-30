@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="announcements.css?v=20261117-lobby-preview">
   <link rel="stylesheet" href="access.css?v=20261117-short-tokens">
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
-  <link rel="stylesheet" href="players.css?v=20261128-player-accounts">
+  <link rel="stylesheet" href="players.css?v=20261129-birthday">
   <link rel="stylesheet" href="player-inventory.css?v=20261128-player-cosmetics">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
@@ -27,11 +27,12 @@
   <script defer src="../site-oficial/shared/invox-client.js?v=20261128-player-cosmetics"></script>
   <script defer src="admin.js?v=20261129-economy"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="players.js?v=20261128-player-accounts"></script>
+  <script defer src="players.js?v=20261129-birthday"></script>
   <script defer src="cosmetic-catalog.js?v=20261129-economy"></script>
   <script defer src="player-inventory.js?v=20261129-economy"></script>
   <script defer src="reward-codes.js?v=20261129-economy"></script>
-  <script defer src="commerce.js?v=20261129-economy"></script>
+  <script defer src="commerce.js?v=20261129-birthday"></script>
+  <script defer src="birthday.js?v=20261129-birthday"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
   <script defer src="settings.js?v=20261117-multipart-recovery-resume"></script>
@@ -129,6 +130,22 @@
           <p class="field-hint player-status" id="player-status" role="status" aria-live="polite"></p>
           <ul class="player-list" id="player-list" aria-label="Contas encontradas"></ul>
           <button id="player-more" class="button button-ghost button-small" type="button" hidden>Carregar mais</button>
+          <dialog id="player-birthday-dialog" class="settings-card player-dialog" aria-labelledby="player-birthday-title">
+            <header class="commerce-heading">
+              <div><h2 id="player-birthday-title">Aniversário</h2><p id="player-birthday-name" class="field-hint"></p></div>
+              <button type="button" id="player-birthday-close" class="button button-ghost button-small" aria-label="Fechar aniversário"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <form id="player-birthday-form">
+              <div class="commerce-two">
+                <div class="field-group"><label for="player-birthday-day">Dia</label><input id="player-birthday-day" type="number" min="1" max="31" step="1" inputmode="numeric" required></div>
+                <div class="field-group"><label for="player-birthday-month">Mês</label><input id="player-birthday-month" type="number" min="1" max="12" step="1" inputmode="numeric" required></div>
+              </div>
+              <label class="commerce-toggle" id="player-birthday-removal" hidden><input id="player-birthday-clear" type="checkbox">Limpar dia e mês</label>
+              <p class="field-hint">Alterar a data preserva o registro do prêmio anual.</p>
+              <p id="player-birthday-status" class="reward-status" role="status" aria-live="polite"></p>
+              <div class="settings-actions"><button id="player-birthday-save" type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar data</button></div>
+            </form>
+          </dialog>
           <dialog id="player-action-dialog" class="settings-card player-dialog" aria-labelledby="player-action-title">
             <form id="player-action-form">
               <h3 id="player-action-title"></h3>
@@ -190,7 +207,7 @@
                 <div class="reward-cosmetic-fields">
                   <div class="field-group"><label for="reward-code-category">Categoria</label><select id="reward-code-category"><option value="all">Todas as categorias</option></select></div>
                   <div class="field-group"><label for="reward-code-query">Buscar cosmético</label><input id="reward-code-query" type="search" maxlength="80" placeholder="Nome ou identificador" autocomplete="off"></div>
-                  <div class="field-group"><label for="reward-code-item">Item</label><select id="reward-code-item" aria-describedby="reward-catalog-status" disabled><option value="">Nenhum cosmético</option></select></div>
+                  <div class="field-group"><label for="reward-code-item">Item</label><select id="reward-code-item" aria-describedby="reward-catalog-status" disabled><option value="">Selecione um cosmético</option></select></div>
                 </div>
                 <p id="reward-catalog-status" class="reward-status" role="status" aria-live="polite"></p>
                 <button type="button" id="reward-catalog-retry" class="button button-ghost button-small" hidden>Atualizar catálogo</button>
@@ -239,6 +256,7 @@
               <button type="button" data-commerce-view="bundle" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-box-open" aria-hidden="true"></i>Pacotes</button>
               <button type="button" data-commerce-view="promotion" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-percent" aria-hidden="true"></i>Promoções</button>
               <button type="button" data-commerce-view="daily" aria-pressed="false" aria-controls="commerce-daily" class="button button-ghost"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i>Recompensa diária</button>
+              <button type="button" data-commerce-view="birthday" aria-pressed="false" aria-controls="commerce-birthday" class="button button-ghost"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>Aniversário</button>
             </nav>
             <button type="button" id="commerce-refresh" class="button button-ghost button-small"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>Atualizar dados</button>
           </div>
@@ -304,6 +322,14 @@
             <div class="field-group"><label for="commerce-daily-item">Cosmético opcional</label><select id="commerce-daily-item"></select></div>
             <p id="commerce-daily-notice" class="reward-status" role="status" aria-live="polite"></p>
             <div class="settings-actions"><button type="submit" id="commerce-daily-save" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar recompensa</button></div>
+          </form>
+
+          <form id="commerce-birthday" class="settings-card commerce-content commerce-daily" aria-labelledby="commerce-birthday-title" hidden>
+            <div class="settings-card-heading"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i><div><h2 id="commerce-birthday-title">Recompensa de aniversário</h2><p>Crédito automático no aniversário registrado na conta. O jogo usa o horário de Brasília.</p></div></div>
+            <label class="commerce-toggle"><input id="commerce-birthday-enabled" type="checkbox">Ativar recompensa de aniversário</label>
+            <div class="field-group"><label for="commerce-birthday-coins">Moedas por aniversário</label><input id="commerce-birthday-coins" type="number" min="0" max="1000000" step="1" inputmode="numeric" required></div>
+            <p id="commerce-birthday-notice" class="reward-status" role="status" aria-live="polite"></p>
+            <div class="settings-actions"><button type="submit" id="commerce-birthday-save" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar recompensa</button></div>
           </form>
 
           <dialog id="commerce-item-dialog" class="settings-card player-dialog commerce-dialog" aria-labelledby="commerce-item-title">

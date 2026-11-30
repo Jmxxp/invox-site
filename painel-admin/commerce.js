@@ -212,8 +212,10 @@
     ui.catalogue.hidden = next !== 'catalogue';
     ui.offers.hidden = next !== 'bundle' && next !== 'promotion';
     ui.daily.hidden = next !== 'daily';
+    byId('birthday').hidden = next !== 'birthday';
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.commerceView === next));
     if (!ui.offers.hidden) editOffer();
+    if (next === 'birthday') document.dispatchEvent(new CustomEvent('invox:birthday-settings-open'));
   }
 
   function priceRule(item) {
@@ -438,7 +440,10 @@
   }
   ui.previous.addEventListener('click', () => { if (page > 0) page -= 1; renderCatalogue(); });
   ui.next.addEventListener('click', () => { page += 1; renderCatalogue(); });
-  ui.refresh.addEventListener('click', refreshStore);
+  ui.refresh.addEventListener('click', () => {
+    if (view === 'birthday') return document.dispatchEvent(new CustomEvent('invox:birthday-settings-open'));
+    return refreshStore();
+  });
   ui['item-close'].addEventListener('click', closeItem);
   ui['item-dialog'].addEventListener('close', closeItem);
   ui['item-dialog'].addEventListener('cancel', event => { if (writing) event.preventDefault(); });

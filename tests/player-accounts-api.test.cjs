@@ -116,7 +116,7 @@ module.exports = (async () => {
   assert.equal(calls.length, 0, 'Failed signatures cannot provision accounts');
 
   const signedIn = await Promise.all([bootstrap(epicToken), bootstrap(androidToken), bootstrap(nativeEpicToken)]);
-  for (const result of signedIn) assert.deepEqual(result.body, { account: profile, dailyRewards: true });
+  for (const result of signedIn) assert.deepEqual(result.body, { account: profile, dailyRewards: true, birthdayRewards: true });
   assert.equal(epic.state.requests, 1, 'The verified public keys are reused');
   assert.equal(epic.state.v1.requests, 1, 'Native Epic v1 JWTs use their own JWKS even during the v2 refresh cooldown');
   await expectError(bootstrap(epic.token({ iss: EPIC_ISSUER_V1 }, {}, epic.keys.v2)), 401, 'invalid_session');
@@ -124,9 +124,9 @@ module.exports = (async () => {
   assert.equal(epic.state.v1.requests, 1, 'v2 keys cannot validate tokens claiming v1 even when the key IDs are the same');
   assert.equal(epic.state.requests, 1, 'v1 keys cannot validate tokens claiming v2 even when the key IDs are the same');
   assert.equal(calls.at(-1)[1].p_display_name, profile.displayName);
-  assert.deepEqual((await bootstrap(epic.token({ dn: null }))).body, { account: profile, dailyRewards: true });
+  assert.deepEqual((await bootstrap(epic.token({ dn: null }))).body, { account: profile, dailyRewards: true, birthdayRewards: true });
   assert.equal(calls.at(-1)[1].p_display_name, null, 'Missing dn lets the database preserve the prior name');
-  assert.deepEqual((await bootstrap(epic.token({ dn: 'A\u0000stral 🚀' }))).body, { account: profile, dailyRewards: true });
+  assert.deepEqual((await bootstrap(epic.token({ dn: 'A\u0000stral 🚀' }))).body, { account: profile, dailyRewards: true, birthdayRewards: true });
   assert.equal(calls.at(-1)[1].p_display_name, 'Astral 🚀');
   controls.profileStatus = 'unexpected';
   await expectError(bootstrap(epicToken), 503, 'offline');
@@ -145,14 +145,14 @@ module.exports = (async () => {
   epic.state.milliseconds += 16000;
   const nextToken = epic.token({}, {}, rotatedKey);
   const rotated = await Promise.all([bootstrap(nextToken), bootstrap(nextToken)]);
-  for (const result of rotated) assert.deepEqual(result.body, { account: profile, dailyRewards: true });
+  for (const result of rotated) assert.deepEqual(result.body, { account: profile, dailyRewards: true, birthdayRewards: true });
   assert.equal(epic.state.requests, 2, 'Key rotation causes one concurrent refresh');
   await expectError(bootstrap(epicToken), 401, 'invalid_session');
   const offline = harness();
   offline.epic.state.available = false;
   await expectError(offline.post('player-bootstrap', {}, offline.epic.token()), 503, 'offline');
   assert.equal(offline.calls.length, 0, 'An unavailable key service cannot provision accounts');
-  assert.deepEqual((await offline.post('player-bootstrap', {}, offline.epic.token({ iss: EPIC_ISSUER_V1 }))).body, { account: profile, dailyRewards: true });
+  assert.deepEqual((await offline.post('player-bootstrap', {}, offline.epic.token({ iss: EPIC_ISSUER_V1 }))).body, { account: profile, dailyRewards: true, birthdayRewards: true });
 
   await expectError(list({}, oldGoogle), 403, 'forbidden');
   await expectError(list({}, nextToken), 401, 'unauthorized');
@@ -175,7 +175,7 @@ module.exports = (async () => {
   assert.deepEqual(banned.body, { status: 'banned', account: asAdminRow(banTime, 'Regra da comunidade') });
   await expectError(bootstrap(nextToken), 403, 'account_banned');
   assert.deepEqual((await ban({ banned: false })).body, { status: 'active', account: asAdminRow() });
-  assert.deepEqual((await bootstrap(epic.token({ aud: ANDROID_CLIENT }, {}, rotatedKey))).body, { account: profile, dailyRewards: true });
+  assert.deepEqual((await bootstrap(epic.token({ aud: ANDROID_CLIENT }, {}, rotatedKey))).body, { account: profile, dailyRewards: true, birthdayRewards: true });
 
   controls.adminError = { code: 'P0002', detail: 'private SQL detail' };
   await expectError(ban({ banned: true }), 404, 'player_not_found');

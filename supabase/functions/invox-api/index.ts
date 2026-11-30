@@ -37,6 +37,11 @@ const STORE_OFFER_ITEMS = 20;
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MAX_WISHLIST = 2048;
+const BIRTHDAY_MONTH_LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const BIRTHDAY_ADMIN_ACTIONS = [
+  'admin-birthday-settings', 'admin-birthday-settings-set',
+  'admin-player-birthday', 'admin-player-birthday-set',
+];
 const EPIC_ISSUERS = [
   'https://api.epicgames.dev/epic/oauth/v1',
   'https://api.epicgames.dev/epic/oauth/v2',
@@ -73,6 +78,22 @@ function validTimestamp(value) {
 }
 function optionalStoreDate(value) {
   return value === null || (validTimestamp(value) && ISO_TIMESTAMP.test(value));
+}
+function validBirthdayDate(day, month) {
+  return integerInRange(month, 1, 12) && integerInRange(day, 1, BIRTHDAY_MONTH_LENGTHS[month - 1]);
+}
+function nullableBirthdayDate(day, month) {
+  return (day === null && month === null) || validBirthdayDate(day, month);
+}
+function birthdaySettingsOutput(settings) {
+  if (!settings || typeof settings.enabled !== 'boolean'
+    || !integerInRange(settings.coins, settings.enabled ? 1 : 0, MAX_REWARD_COINS)) throw unavailable();
+  return { enabled: settings.enabled, coins: settings.coins };
+}
+function birthdayDateOutput(birthday) {
+  if (!birthday || !nullableBirthdayDate(birthday.day, birthday.month)
+    || typeof birthday.locked !== 'boolean' || typeof birthday.claimedThisYear !== 'boolean') throw unavailable();
+  return { day: birthday.day, month: birthday.month, locked: birthday.locked, claimed: birthday.claimedThisYear };
 }
 function validStoreItemIds(value) {
   return Array.isArray(value) && value.length > 0 && value.length <= STORE_OFFER_ITEMS
@@ -662,7 +683,31 @@ export function createHandler(dependencies) {
       p_epic_account_id: epicAccountId, p_display_name: displayName,
     }));
     requireActivePlayer(profile);
-    return { account: playerOutput(profile.account), dailyRewards: true };
+    return { account: playerOutput(profile.account), dailyRewards: true, birthdayRewards: true };
+  }
+  async function playerBirthday(request, body) {
+    const save = body.action === 'player-birthday-set';
+    if (unexpectedFields(body, save ? ['day', 'month'] : []) || (save && !validBirthdayDate(body.day, body.month))) throw invalidInput();
+    const { epicAccountId } = await authenticatePlayer(request, 'player_birthday');
+    if (save) await rateLimit(request, 'player_birthday_set', 60, 8, epicAccountId);
+    const lookup = await service.rpc('invox_epic_player_id', { p_epic_account_id: epicAccountId });
+    if (lookup.error) throw unavailable();
+    if (lookup.data === null) throw fault('account_not_initialized', 'Sincronize sua conta INVOX antes de registrar o aniversário.', 409);
+    if (typeof lookup.data !== 'string' || !UUID.test(lookup.data)) throw unavailable();
+    const result = await service.rpc(save ? 'invox_player_birthday_set' : 'invox_player_birthday_state', {
+      p_player_id: lookup.data, ...(save ? { p_day: body.day, p_month: body.month } : {}),
+    });
+    if (result.error?.code === '22023') throw invalidInput();
+    const data = resultData(result);
+    if (data.status === 'birthday_already_set') throw fault(data.status, 'O aniversário desta conta já foi registrado.', 409);
+    if (data.status === 'account_not_initialized') throw storeFailure(data.status);
+    if (data.status !== 'wallet_full') requireActivePlayer(data);
+    const date = birthdayDateOutput(data.birthday);
+    const reward = birthdaySettingsOutput({ enabled: data.birthday.enabled, coins: data.birthday.rewardCoins });
+    const { newlyClaimed, grantedCoins } = data.birthday;
+    if (!integerInRange(data.coins, 0, MAX_PLAYER_COINS) || typeof newlyClaimed !== 'boolean'
+      || !integerInRange(grantedCoins, 0, MAX_REWARD_COINS) || (newlyClaimed && (!date.claimed || grantedCoins === 0))) throw unavailable();
+    return { birthday: { ...date, ...reward, newlyClaimed, grantedCoins, balance: data.coins, walletFull: data.status === 'wallet_full' } };
   }
   async function playerCosmetics(request, body) {
     const { catalogRevision = null, inventoryRevision = null } = body;
@@ -767,6 +812,31 @@ export function createHandler(dependencies) {
     if (result.error?.code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
     if (['22023', '22007', '22008'].includes(result.error?.code)) throw invalidInput();
     return resultData(result);
+  }
+  async function adminBirthday(body, admin) {
+    const account = body.action.startsWith('admin-player-');
+    const save = body.action.endsWith('-set');
+    const fields = account ? (save ? ['playerId', 'day', 'month'] : ['playerId']) : (save ? ['enabled', 'coins'] : []);
+    if (unexpectedFields(body, fields)) throw invalidInput();
+    const args = { p_admin_id: admin.user_id };
+    let operation;
+    if (account) {
+      if (typeof body.playerId !== 'string' || !UUID.test(body.playerId) || (save && !nullableBirthdayDate(body.day, body.month))) throw invalidInput();
+      args.p_player_id = body.playerId;
+      operation = save ? 'invox_admin_player_birthday_set' : 'invox_admin_player_birthday';
+      if (save) Object.assign(args, { p_day: body.day, p_month: body.month });
+    } else {
+      if (save && (typeof body.enabled !== 'boolean' || !integerInRange(body.coins, body.enabled ? 1 : 0, MAX_REWARD_COINS))) throw invalidInput();
+      operation = save ? 'invox_admin_birthday_settings_set' : 'invox_admin_birthday_settings';
+      if (save) Object.assign(args, { p_enabled: body.enabled, p_coins: body.coins });
+    }
+    const result = await service.rpc(operation, args);
+    if (result.error?.code === 'P0002') throw fault('player_not_found', 'Jogador não encontrado.', 404);
+    if (result.error?.code === '42501') throw fault('forbidden', 'Sua conta não tem acesso a esta ação.', 403);
+    if (result.error?.code === '22023') throw invalidInput();
+    const data = resultData(result);
+    if (data.status !== (save ? 'saved' : 'active')) throw unavailable();
+    return account ? { birthday: birthdayDateOutput(data.birthday) } : { settings: birthdaySettingsOutput(data.settings) };
   }
   async function adminCommerce(body, admin) {
     const p_admin_id = admin.user_id;
@@ -1349,6 +1419,8 @@ export function createHandler(dependencies) {
         case 'state': await rateLimit(request, 'public_state', 60, 120); return json(await cachedPublic('state', publicState));
         case 'game-state': await rateLimit(request, 'game_state', 60, 120); return json(await gameStateForInstallation(body));
         case 'player-bootstrap': return json(await playerBootstrap(request, body));
+        case 'player-birthday-state':
+        case 'player-birthday-set': return json(await playerBirthday(request, body));
         case 'player-cosmetics': return json(await playerCosmetics(request, body));
         case 'player-store-state':
         case 'player-wishlist-set':
@@ -1364,10 +1436,14 @@ export function createHandler(dependencies) {
         case 'feedback': return json(await feedback(request, body), 201);
         case 'game-feedback-with-contact': return json(await feedback(request, body, true), 201);
       }
-      if (!['admin-state', 'admin-players-list', 'admin-player-set-banned', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-player-cosmetic-set', 'admin-cosmetic-update', 'admin-reward-codes-list', 'admin-reward-code-save', 'admin-reward-code-redemptions', 'admin-commerce-state', 'admin-commerce-price-set', 'admin-commerce-offer-save', 'admin-commerce-daily-set', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
+      if (![...BIRTHDAY_ADMIN_ACTIONS, 'admin-state', 'admin-players-list', 'admin-player-set-banned', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-player-cosmetic-set', 'admin-cosmetic-update', 'admin-reward-codes-list', 'admin-reward-code-save', 'admin-reward-code-redemptions', 'admin-commerce-state', 'admin-commerce-price-set', 'admin-commerce-offer-save', 'admin-commerce-daily-set', 'analytics', 'reset-analytics', 'save-access', 'create-download-code', 'create-download-codes', 'download-code-pool', 'select-copy-download-codes', 'revoke-download-code', 'update-feedback', 'create-upload', 'save-release', 'update-installer-version', 'prepare-installer-replacement', 'create-multipart-upload', 'multipart-part-upload', 'confirm-multipart-part', 'finish-multipart-upload', 'preview-multipart-upload', 'cleanup-multipart-upload', 'save-announcement', 'set-announcement-active'].includes(body.action)) throw invalidInput();
       const admin = await authenticate(request);
-      if (!['admin-state', 'admin-players-list', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-reward-codes-list', 'admin-reward-code-redemptions', 'admin-commerce-state', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
+      if (!['admin-state', 'admin-players-list', 'admin-cosmetics-list', 'admin-player-cosmetics', 'admin-reward-codes-list', 'admin-reward-code-redemptions', 'admin-commerce-state', 'admin-birthday-settings', 'admin-player-birthday', 'analytics'].includes(body.action)) await rateLimit(request, 'admin_write', 60, 60, admin.user_id);
       switch (body.action) {
+        case 'admin-birthday-settings':
+        case 'admin-birthday-settings-set':
+        case 'admin-player-birthday':
+        case 'admin-player-birthday-set': return json(await adminBirthday(body, admin));
         case 'admin-state': return json(await adminState(admin));
         case 'admin-players-list': return json(await listPlayers(body, admin));
         case 'admin-player-set-banned': return json(await setPlayerBan(body, admin));

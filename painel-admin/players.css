@@ -35,7 +35,7 @@
 .player-name { font-size: 15px; }
 .player-id { margin: 5px 0; font: 12px ui-monospace, monospace; color: #c7afd7; overflow-wrap: anywhere; }
 .player-ban-reason { margin-top: 5px; color: #ffc1cb; }
-.player-row-actions { display: flex; align-items: center; gap: 10px; }
+.player-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .player-state {
   padding: 5px 8px;

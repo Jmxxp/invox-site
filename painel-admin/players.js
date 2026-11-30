@@ -69,7 +69,13 @@
       inventory.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-cosmetic-inventory', {
         detail: {player, trigger: inventory},
       })));
-      actions.append(state, button, inventory);
+      const birthday = element('button', 'button button-ghost button-small', 'Aniversário');
+      birthday.type = 'button';
+      birthday.setAttribute('aria-label', `Aniversário de ${player.displayName || 'jogador'}`);
+      birthday.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-player-birthday', {
+        detail: { player, trigger: birthday },
+      })));
+      actions.append(state, button, inventory, birthday);
       row.append(details, actions);
       return row;
     });
