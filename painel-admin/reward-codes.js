@@ -4,7 +4,7 @@
   const panel = document.getElementById('panel-reward-codes');
   if (!panel) return;
 
-  const { categories, request, find, load, dateText, toInputTime, toServerTime } = window.AdminCatalog;
+  const { categories, request, find, load, groupedOptions, dateText, toInputTime, toServerTime } = window.AdminCatalog;
   const byId = name => document.getElementById('reward-' + name);
   const form = byId('code-form');
   const heading = byId('form-heading');
@@ -97,7 +97,7 @@
       const selected = catalogItems.get(selectedId);
       options.push(selected ? itemOption(selected, true) : option(selectedId, `Cosmético existente · ${selectedId}`, true));
     }
-    itemInput.replaceChildren(...options, ...entries.map(item => itemOption(item, category === 'all')));
+    itemInput.replaceChildren(...options, ...groupedOptions(entries, item => itemOption(item, category === 'all')));
     itemInput.value = selectedId;
     if (catalogError) {
       message(catalogStatus, catalogError, 'error');
@@ -420,6 +420,7 @@
     if (!allItemsInput.checked) return loadCatalog();
   });
   catalogRetry.addEventListener('click', () => {
+    window.AdminCatalog.invalidate();
     catalogReady = false;
     return loadCatalog();
   });

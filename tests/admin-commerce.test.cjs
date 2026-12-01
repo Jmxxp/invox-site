@@ -92,7 +92,8 @@ for (const script of ['cosmetic-catalog.js', 'commerce.js']) {
 document.addEventListener('invox:catalogue-changed', event => { changes.push(event.detail); });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const lines = () => ui('products').children;
-const findOption = (field, value) => ui(field).children.find(option => option.value === value);
+const flatOptions = node => node.children.flatMap(child => [child, ...flatOptions(child)]);
+const findOption = (field, value) => flatOptions(ui(field)).find(option => option.value === value);
 
 (async () => {
   assert.match(html, /data-panel="commerce"/);

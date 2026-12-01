@@ -6,6 +6,11 @@
     pants: 'Parte de baixo', shoes: 'Calçados', back: 'Costas', head: 'Cabeça', face: 'Rosto', ears: 'Orelhas',
   });
   const names = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+  const rarityIds = Object.freeze(['common', 'rare', 'epic', 'mythic', 'legendary']);
+  const rarityLabels = Object.freeze({common:'Comum', uncommon:'Comum', rare:'Raro', epic:'Épico', mythic:'Mítico', legendary:'Lendário'});
+  let cached = null;
+  let loading = null;
+  let generation = 0;
   const timeZone = 'America/Sao_Paulo';
   const inputTime = new Intl.DateTimeFormat('en-CA', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -24,16 +29,39 @@
       if (category !== 'all' && category !== item.slot) return false;
       const searchable = searchText(`${item.name} ${item.id} ${categories[item.slot] || ''}`);
       return words.every(word => searchable.includes(word));
-    }).sort((left,right) => names.compare(left.name,right.name) || names.compare(left.id,right.id));
+    }).sort((left,right) => rarityRank(left.rarity) - rarityRank(right.rarity)
+      || names.compare(left.name,right.name) || names.compare(left.id,right.id));
   }
 
-  async function load(signal) {
+  function rarityRank(value) {
+    const rank = rarityIds.indexOf(value === 'uncommon' ? 'common' : value);
+    return rank < 0 ? 0 : rank;
+  }
+
+  function groupedOptions(items, render) {
+    return rarityIds.flatMap((rarity, rank) => {
+      const rows = items.filter(item => rarityRank(item.rarity) === rank);
+      if (!rows.length) return [];
+      const group = document.createElement('optgroup');
+      group.label = rarityLabels[rarity];
+      group.append(...rows.map(render));
+      return [group];
+    });
+  }
+
+  function invalidate() {
+    generation += 1;
+    cached = loading = null;
+  }
+
+  async function fetchCatalogue(expected) {
     const seen = new Set();
+    const items = new Map();
     let after = null;
     let revision = null;
     do {
       const result = await request('admin-cosmetics-list', { query: '', limit: 100, after });
-      if (!signal.current()) return;
+      if (expected !== generation) throw new Error('O catálogo mudou durante a consulta. Atualize e tente novamente.');
       if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.catalogRevision) ||
           after !== null && revision !== result.catalogRevision ||
           result.nextCursor !== null && (typeof result.nextCursor !== 'string' || seen.has(result.nextCursor))) {
@@ -42,8 +70,26 @@
       revision = result.catalogRevision;
       after = result.nextCursor;
       if (after) seen.add(after);
-      signal.page(result.items);
+      for (const item of result.items) items.set(item.id, item);
     } while (after);
+    const snapshot = [...items.values()];
+    if (expected === generation) cached = snapshot;
+    return snapshot;
+  }
+
+  async function load(signal) {
+    if (!signal.current()) return;
+    if (!cached && !loading) {
+      const task = { generation };
+      loading = task;
+      task.promise = fetchCatalogue(generation).finally(() => { if (loading === task) loading = null; });
+    }
+    const expected = generation;
+    const items = cached || await loading.promise;
+    if (!signal.current() || expected !== generation) return;
+    // One complete snapshot gives every consumer the same global rarity order.
+    // Consumers receive copies so form editing cannot mutate the shared cache.
+    signal.page(items.map(item => ({...item})));
   }
 
   function toInputTime(timestamp) {
@@ -69,5 +115,8 @@
     return Number.isFinite(parsed) ? dateLabel.format(parsed) : '—';
   }
 
-  window.AdminCatalog = { categories, request, find, load, dateText, toInputTime, toServerTime };
+  document.addEventListener('invox:catalogue-changed', invalidate);
+  document.addEventListener('invox:admin-clear', invalidate);
+  window.AdminCatalog = { categories, rarityIds, rarityLabels, rarityRank, groupedOptions, invalidate,
+    request, find, load, dateText, toInputTime, toServerTime };
 })();

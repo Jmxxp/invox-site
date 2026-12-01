@@ -3,7 +3,7 @@
   const panel = document.getElementById('panel-commerce');
   if (!panel) return;
 
-  const { categories, request, find, load, dateText, toInputTime, toServerTime } = window.AdminCatalog;
+  const { categories, request, find, load, groupedOptions, dateText, toInputTime, toServerTime } = window.AdminCatalog;
   const byId = id => document.getElementById('commerce-' + id);
   const ui = Object.fromEntries([
     'status', 'refresh', 'catalogue', 'catalogue-status', 'category', 'query', 'visibility',
@@ -116,7 +116,7 @@
 
   function itemPicker(target, category, query, predicate, emptyLabel, keep) {
     const items = find(catalogue.values(), ui[category].value, ui[query].value).filter(predicate);
-    const rows = items.map(item => option(item.id, `${item.name} · ${categories[item.slot] || item.slot}`));
+    const rows = groupedOptions(items, item => option(item.id, `${item.name} · ${categories[item.slot] || item.slot}`));
     if (keep && !items.some(item => item.id === keep)) {
       const item = catalogue.get(keep);
       rows.unshift(option(keep, `${item?.name || keep} · Seleção atual`, !predicate(item)));
@@ -442,6 +442,7 @@
   ui.next.addEventListener('click', () => { page += 1; renderCatalogue(); });
   ui.refresh.addEventListener('click', () => {
     if (view === 'birthday') return document.dispatchEvent(new CustomEvent('invox:birthday-settings-open'));
+    window.AdminCatalog.invalidate();
     return refreshStore();
   });
   ui['item-close'].addEventListener('click', closeItem);

@@ -115,7 +115,8 @@ for (const source of ['cosmetic-catalog.js', 'reward-codes.js']) {
 
 function codeRow(index) { return byId('code-list').children[index]; }
 function rowButton(row, index) { return row.children[3].children[index]; }
-function cosmeticOption(id) { return byId('code-item').children.find(option => option.value === id); }
+function flatOptions(node) { return node.children.flatMap(child => [child,...flatOptions(child)]); }
+function cosmeticOption(id) { return flatOptions(byId('code-item')).find(option => option.value === id); }
 function flush() { return new Promise(resolve => setImmediate(resolve)); }
 
 (async () => {
@@ -136,8 +137,7 @@ function flush() { return new Promise(resolve => setImmediate(resolve)); }
     ['admin-cosmetics-list', { query: '', after: cosmetics[1].id, limit: 100 }],
   ]);
   assert.equal(byId('code-category').value, 'all');
-  assert.equal(byId('code-item').disabled, false, 'first page results are usable while the next page loads');
-  assert.match(cosmeticOption('weapon_finish_carbon').textContent, /Carbono/);
+  assert.equal(cosmeticOption('weapon_finish_carbon'), undefined, 'a partial ID page cannot define the global rarity order');
   delayedCatalogue = null;
   finishCatalogue({ items: cosmetics.slice(2), catalogRevision: 9, nextCursor: null });
   await flush();

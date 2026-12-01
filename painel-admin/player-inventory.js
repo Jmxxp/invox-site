@@ -81,9 +81,9 @@
   }
 
   function renderLists(state) {
-    ownedList.replaceChildren(...Array.from(state.owned.values(), item => renderItem(state, item, true)));
-    resultList.replaceChildren(...Array.from(state.catalog.values(), item => renderItem(state, item, false)));
-    more.hidden = !state.cursor;
+    ownedList.replaceChildren(...window.AdminCatalog.find(state.owned.values(), 'all', '').map(item => renderItem(state, item, true)));
+    resultList.replaceChildren(...window.AdminCatalog.find(state.catalog.values(), 'all', state.query).map(item => renderItem(state, item, false)));
+    more.hidden = true;
   }
 
   async function loadInventory(state) {
@@ -113,20 +113,18 @@
     }
   }
 
-  async function searchCatalog(state, append = false) {
-    if (state.loadingCatalog || (append && !state.cursor)) return;
+  async function searchCatalog(state) {
+    if (state.loadingCatalog) return;
     state.loadingCatalog = true;
     catalogSearchButton.disabled = more.disabled = true;
     catalogStatus.textContent = 'Consultando catálogo…';
-    const after = append ? state.cursor : null;
     try {
-      const result = await api.adminCosmeticsList({query:state.query, limit:24, after});
+      const items = new Map();
+      await window.AdminCatalog.load({current:() => current === state, page:rows => rows.forEach(item => items.set(item.id,item))});
       if (current !== state) return;
-      if (!append) state.catalog.clear();
-      for (const item of result.items) state.catalog.set(item.id,item);
-      state.cursor = result.nextCursor !== after ? result.nextCursor : null;
+      state.catalog = items;
       renderLists(state);
-      const count = state.catalog.size;
+      const count = window.AdminCatalog.find(state.catalog.values(), 'all', state.query).length;
       catalogStatus.textContent = count ? `${count} ${count === 1 ? 'resultado' : 'resultados'}.` : 'Nenhum item encontrado.';
     } catch (error) {
       if (current === state) catalogStatus.textContent = error.message || 'Não foi possível carregar o catálogo.';
@@ -204,6 +202,7 @@
       const result = await method({...payload, requestId:action.requestId});
       if (current !== state) return;
       if (editing && result.replayed) {
+        window.AdminCatalog.invalidate();
         await Promise.all([searchCatalog(state), loadInventory(state)]);
       } else if (editing) {
         state.catalog.set(item.id,result.item);
@@ -244,6 +243,9 @@
   document.addEventListener('invox:admin-state', () => { authorized = true; });
   document.addEventListener('invox:admin-clear', () => { authorized = false; closeCatalog(); });
   document.addEventListener('invox:panel-change', event => { if (event.detail.panel !== 'players') closeCatalog(); });
+  document.addEventListener('invox:catalogue-changed', () => {
+    if (current && !current.saving) { searchCatalog(current); loadInventory(current); }
+  });
   close.addEventListener('click', closeCatalog);
   dialog.addEventListener('close', () => { if (current && !dialog.open) closeCatalog(); });
   dialog.addEventListener('cancel', event => {
@@ -253,7 +255,7 @@
     else closeCatalog();
   });
   ownedRetry.addEventListener('click', () => { if (current) loadInventory(current); });
-  more.addEventListener('click', () => { if (current && !current.saving) searchCatalog(current,true); });
+  more.hidden = true;
   catalogSearch.addEventListener('submit', event => {
     event.preventDefault();
     if (!current || current.loadingCatalog || current.saving) return;
@@ -261,8 +263,6 @@
     const query = queryInput.value.trim();
     if (current.query !== query) {
       current.query = query;
-      current.cursor = null;
-      current.catalog.clear();
       renderLists(current);
     }
     searchCatalog(current);
