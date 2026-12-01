@@ -21,18 +21,20 @@
   <link rel="stylesheet" href="player-inventory.css?v=20261130-mythic">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
+  <link rel="stylesheet" href="rewards.css?v=20261201-calendar-boxes">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
   <script defer src="../site-oficial/shared/invox-client.js?v=20261201-profile-economy"></script>
   <script defer src="admin.js?v=20261129-economy"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="players.js?v=20261201-profile-economy"></script>
+  <script defer src="players.js?v=20261201-calendar-boxes"></script>
   <script defer src="player-summary.js?v=20261201-profile-economy"></script>
   <script defer src="cosmetic-catalog.js?v=20261201-rarity-order"></script>
   <script defer src="player-inventory.js?v=20261201-rarity-order"></script>
   <script defer src="reward-codes.js?v=20261201-rarity-order"></script>
-  <script defer src="commerce.js?v=20261201-profile-economy"></script>
+  <script defer src="commerce.js?v=20261201-calendar-boxes"></script>
+  <script defer src="rewards.js?v=20261201-calendar-boxes"></script>
   <script defer src="birthday.js?v=20261129-birthday"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
@@ -256,7 +258,8 @@
               <button type="button" data-commerce-view="catalogue" aria-pressed="true" aria-controls="commerce-catalogue" class="button button-ghost"><i class="fa-solid fa-tags" aria-hidden="true"></i>Itens e preços</button>
               <button type="button" data-commerce-view="bundle" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-box-open" aria-hidden="true"></i>Pacotes</button>
               <button type="button" data-commerce-view="promotion" aria-pressed="false" aria-controls="commerce-offers" class="button button-ghost"><i class="fa-solid fa-percent" aria-hidden="true"></i>Promoções</button>
-              <button type="button" data-commerce-view="daily" aria-pressed="false" aria-controls="commerce-daily" class="button button-ghost"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i>Recompensa diária</button>
+              <button type="button" data-commerce-view="daily" aria-pressed="false" aria-controls="commerce-daily" class="button button-ghost" hidden>Diário legado</button>
+              <button type="button" data-commerce-view="rewards" aria-pressed="false" aria-controls="commerce-rewards" class="button button-ghost"><i class="fa-solid fa-gift" aria-hidden="true"></i>Caixas e presentes</button>
               <button type="button" data-commerce-view="birthday" aria-pressed="false" aria-controls="commerce-birthday" class="button button-ghost"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>Aniversário</button>
             </nav>
             <button type="button" id="commerce-refresh" class="button button-ghost button-small"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>Atualizar dados</button>
@@ -325,7 +328,8 @@
             <div class="settings-actions"><button type="submit" id="commerce-daily-save" class="button button-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar recompensa</button></div>
           </form>
 
-          <form id="commerce-birthday" class="settings-card commerce-content commerce-daily" aria-labelledby="commerce-birthday-title" hidden>
+            <section id="commerce-rewards" class="commerce-content" hidden></section>
+            <form id="commerce-birthday" class="settings-card commerce-content commerce-daily" aria-labelledby="commerce-birthday-title" hidden>
             <div class="settings-card-heading"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i><div><h2 id="commerce-birthday-title">Recompensa de aniversário</h2><p>Crédito automático no aniversário registrado na conta. O jogo usa o horário de Brasília.</p></div></div>
             <label class="commerce-toggle"><input id="commerce-birthday-enabled" type="checkbox">Ativar recompensa de aniversário</label>
             <div class="field-group"><label for="commerce-birthday-coins">Moedas por aniversário</label><input id="commerce-birthday-coins" type="number" min="0" max="1000000" step="1" inputmode="numeric" required></div>

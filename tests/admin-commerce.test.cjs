@@ -161,7 +161,7 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
   await tabs.get('bundle').emit('click');
   assert.equal(ui('offers').hidden, false);
   assert.equal(findOption('offer-item', 'skin_cat'), undefined);
-  assert.ok(findOption('offer-item','cloth_event'),'Event-origin cosmetics can be offered without changing their origin');
+  assert.equal(findOption('offer-item','cloth_event'),undefined,'Hidden modular clothing cannot be added to new public offers');
   ui('offer-title').value = 'Pacote de teste';
   ui('offer-price').value = '850';
   ui('offer-item').value = 'blade_blue';

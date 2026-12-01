@@ -67,6 +67,8 @@
       button.addEventListener('click', () => openAction(player.id));
       const inventory = element('button', 'button button-ghost button-small', 'Inventário');
       const summary = element('button', 'button button-ghost button-small', 'Perfil e compras');
+      const boxes = element('button', 'button button-ghost button-small', 'Caixas');
+      boxes.type='button';boxes.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('invox:open-player-rewards',{detail:{player,trigger:boxes}})));
       summary.type = 'button';
       summary.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-player-summary', {detail: {player, trigger:summary}})));
       inventory.type = 'button';
@@ -86,7 +88,7 @@
       ranking.setAttribute('aria-label', `${ranking.textContent}: ${player.displayName || 'jogador'}`);
       ranking.addEventListener('click', () => openAction(player.id, 'ranking'));
       if (player.leaderboardExcluded) details.append(element('p', 'player-ranking-note', 'Fora dos rankings de nível e moedas'));
-      actions.append(state, summary, button, inventory, birthday, ranking);
+      actions.append(state, summary, boxes, button, inventory, birthday, ranking);
       row.append(details, actions);
       return row;
     });

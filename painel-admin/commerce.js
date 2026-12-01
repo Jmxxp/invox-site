@@ -76,7 +76,7 @@
   }
 
   function activeStoreItem(item) {
-    return item?.active === true && item.source !== 'starter';
+    return item?.active === true && item.source !== 'starter' && ['outfits','weapon_finish','knife_shape','profile_icon','profile_banner'].includes(item.slot);
   }
 
   function published(item, price) {
@@ -161,7 +161,7 @@
 
   function renderOffers() {
     const bundle = view === 'bundle';
-    const items = [...offers.values()].filter(offer => offer.kind === view);
+    const items = [...offers.values()].filter(offer => offer.kind === view && offer.pricingMode !== 'unowned_discount');
     ui['offers-title'].textContent = bundle ? 'Pacotes de cosméticos' : 'Promoções da loja';
     ui['offers-hint'].textContent = bundle ? 'Reúna itens em uma compra.' : 'Programe ofertas relâmpago ou para o dia inteiro.';
     ui['new-offer-label'].textContent = bundle ? 'Novo pacote' : 'Nova promoção';
@@ -213,9 +213,11 @@
     ui.offers.hidden = next !== 'bundle' && next !== 'promotion';
     ui.daily.hidden = next !== 'daily';
     byId('birthday').hidden = next !== 'birthday';
+    byId('rewards').hidden = next !== 'rewards';
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.commerceView === next));
     if (!ui.offers.hidden) editOffer();
     if (next === 'birthday') document.dispatchEvent(new CustomEvent('invox:birthday-settings-open'));
+    if (next === 'rewards') document.dispatchEvent(new CustomEvent('invox:rewards-open'));
   }
 
   function priceRule(item) {

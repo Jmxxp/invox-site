@@ -1,0 +1,14 @@
+.reward-admin-section{margin-top:16px;padding:18px;min-width:0}
+.reward-admin-section h3{margin:0 0 12px;color:#f1ddfc}.reward-admin-section h3:not(:first-child){margin-top:28px}
+.reward-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+.reward-admin-card{min-width:0;padding:14px;border:1px solid #b895cc29;border-radius:9px;background:#171023}
+.reward-admin-card h4{margin:0 0 12px;color:#df9ffd}
+.reward-admin-fields{display:flex;flex-wrap:wrap;gap:12px}.reward-admin-fields>*{flex:1;min-width:min(100%,135px)}
+#commerce-rewards .field-group,#admin-player-rewards-dialog .field-group{display:grid;gap:6px;min-width:0;margin-bottom:12px}
+#commerce-rewards .field-group>span,#admin-player-rewards-dialog .field-group>span{color:#c1adc9;font-size:12px}
+#commerce-rewards :is(input,select),#admin-player-rewards-dialog input{box-sizing:border-box;width:100%;min-width:0;color-scheme:dark}
+#commerce-rewards input[type=checkbox]{width:16px;min-width:16px}
+.reward-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.reward-selected-item>span{min-width:0;overflow-wrap:anywhere}
+#admin-player-rewards-dialog .commerce-row{grid-template-columns:minmax(0,1fr)}
+#admin-player-rewards-dialog .commerce-row>.field-hint{overflow-wrap:anywhere}
