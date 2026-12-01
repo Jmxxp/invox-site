@@ -95,26 +95,7 @@
   let autoRefreshTimer = null;
   let knownFeedbackIds = null;
   let feedbackBaseline = 0;
-  let browserNotifications = false;
-  const notificationButton = document.getElementById('enable-feedback-notifications');
-  const notificationStatus = document.getElementById('feedback-notification-status');
-  const notificationKey = 'invox-admin-feedback-notifications';
-  try { browserNotifications = window.localStorage?.getItem(notificationKey) === 'enabled'; } catch { /* Optional preference only. */ }
-  function updateNotificationControl() {
-    if (!notificationButton) return;
-    const supported = typeof window.Notification === 'function';
-    notificationButton.disabled = !supported;
-    notificationButton.textContent = browserNotifications && window.Notification?.permission === 'granted' ? 'Desativar notificações do navegador' : 'Ativar notificações do navegador';
-    if (notificationStatus) notificationStatus.textContent = !supported ? 'As novas mensagens atualizam o painel automaticamente. Este navegador não oferece notificações.' : 'Atualização a cada 20 segundos enquanto o painel estiver aberto. Novidades aparecem também no contador lateral.';
-  }
-  notificationButton?.addEventListener('click', async () => {
-    if (typeof window.Notification !== 'function') return;
-    if (browserNotifications && window.Notification.permission === 'granted') browserNotifications = false;
-    else browserNotifications = (await window.Notification.requestPermission()) === 'granted';
-    try { window.localStorage?.setItem(notificationKey, browserNotifications ? 'enabled' : 'disabled'); } catch { /* Session preference still works. */ }
-    updateNotificationControl();
-    if (!browserNotifications && window.Notification.permission === 'denied' && notificationStatus) notificationStatus.textContent = 'Notificações bloqueadas pelo navegador. O contador de novas mensagens continua ativo no painel.';
-  });
+  const feedbackRefreshStatus = document.getElementById('feedback-refresh-status');
   function announceFeedbacks(items) {
     const ids = new Set(items.map(item => item.id));
     if (!knownFeedbackIds) feedbackBaseline = Math.max(0, ...items.map(item => Date.parse(item.receivedAt) || 0));
@@ -125,14 +106,6 @@
     for (const id of ids) knownFeedbackIds.add(id);
     if (!incoming.length) return;
     toast(incoming.length === 1 ? 'Uma nova mensagem chegou à comunidade.' : `${incoming.length} novas mensagens chegaram à comunidade.`);
-    if (browserNotifications && window.Notification?.permission === 'granted') {
-      for (const item of incoming.slice(0, 3)) {
-        try {
-          const notification = new window.Notification(item.kind === 'suggestion' ? 'Nova sugestão no INVOX' : 'Novo feedback no INVOX', { body: `Mensagem de ${item.name}. Abra o painel para ler.`, tag: `invox-feedback-${item.id}` });
-          notification.onclick = () => { window.focus?.(); navigate('feedback'); notification.close(); };
-        } catch { /* Browser may require a service worker; the panel badge remains available. */ }
-      }
-    }
   }
   function startAutoRefresh() {
     if (autoRefreshTimer !== null || typeof window.setInterval !== 'function') return;
@@ -147,7 +120,6 @@
       playerStatus.textContent = valid ? '' : unavailable;
     }
   }
-  updateNotificationControl();
   let authIdentity = null;
   let authEventSequence = 0;
   let liveSubscription = null;
@@ -244,7 +216,7 @@
         authScreen.hidden = true;
         password.value = '';
         announceFeedbacks(state.feedbacks || []);
-        updateNotificationControl();
+        if (feedbackRefreshStatus) feedbackRefreshStatus.textContent = '';
         window.AdminUI.lastState = state;
         const stateEvent = new CustomEvent('invox:admin-state', {detail:state});
         stateEvent.refreshAnalytics = refreshAnalytics;
@@ -256,7 +228,7 @@
         if (epoch !== authEpoch) return;
         if (window.AdminUI.lastState && error.code !== 'unauthorized' && error.code !== 'forbidden') {
           updatePlayerSummary(null, 'Sem conexão para atualizar a presença dos jogadores.');
-          if (notificationStatus) notificationStatus.textContent = 'Sem conexão para atualizar. As mensagens carregadas foram preservadas; nova tentativa automática em instantes.';
+          if (feedbackRefreshStatus) feedbackRefreshStatus.textContent = 'Sem conexão para atualizar. As mensagens carregadas foram preservadas; nova tentativa automática em instantes.';
           if (notify) toast(error.message || 'Não foi possível atualizar o painel. Os últimos dados continuam exibidos.', 'error');
           return;
         }
@@ -297,10 +269,17 @@
       await refreshAdmin();
     });
   });
-  document.getElementById('admin-signout').addEventListener('click', async () => {
-    clearAdmin('Saindo…');
-    const {error} = await api.auth.signOut({scope:'local'});
-    authMessage(error ? 'O painel foi fechado. Não foi possível encerrar a sessão no navegador; tente sair novamente ao entrar.' : 'Sessão encerrada.', Boolean(error));
+  const signOutButton = document.getElementById('admin-signout');
+  signOutButton.addEventListener('click', async () => {
+    signOutButton.disabled = true;
+    try {
+      await window.AdminPWA?.beforeSignOut();
+      clearAdmin('Saindo…');
+      const {error} = await api.auth.signOut({scope:'local'});
+      authMessage(error ? 'O painel foi fechado. Não foi possível encerrar a sessão no navegador; tente sair novamente ao entrar.' : 'Sessão encerrada.', Boolean(error));
+    } finally {
+      signOutButton.disabled = false;
+    }
   });
   retry.addEventListener('click', () => { if (api?.auth) refreshAdmin(); else location.reload(); });
   window.addEventListener('focus', resumeRealtime);

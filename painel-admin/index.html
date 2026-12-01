@@ -2,13 +2,15 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src wss://wsfdwyghqqaerivyrbil.supabase.co https://wsfdwyghqqaerivyrbil.supabase.co https://wsfdwyghqqaerivyrbil.storage.supabase.co; worker-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src wss://wsfdwyghqqaerivyrbil.supabase.co https://wsfdwyghqqaerivyrbil.supabase.co https://wsfdwyghqqaerivyrbil.storage.supabase.co; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#13091f">
   <title>INVOX — Painel administrativo</title>
   <link rel="icon" href="assets/brand-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/pwa/icon-180.png">
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/fontawesome.min.css">
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/solid.min.css">
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/brands.min.css">
@@ -17,20 +19,22 @@
   <link rel="stylesheet" href="announcements.css?v=20261117-lobby-preview">
   <link rel="stylesheet" href="access.css?v=20261117-short-tokens">
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
-  <link rel="stylesheet" href="players.css?v=20261201-profile-economy">
+  <link rel="stylesheet" href="players.css?v=20261201-account-management">
   <link rel="stylesheet" href="player-inventory.css?v=20261130-mythic">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
   <link rel="stylesheet" href="rewards.css?v=20261201-calendar-boxes">
   <link rel="stylesheet" href="creator-live.css?v=20261201">
+  <link rel="stylesheet" href="pwa.css?v=20261201">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
   <script defer src="../site-oficial/shared/invox-client.js?v=20261201-profile-economy"></script>
-  <script defer src="admin.js?v=20261129-economy"></script>
+  <script defer src="admin.js?v=20261201-feedback-push"></script>
+  <script defer src="pwa.js?v=20261201"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="players.js?v=20261201-calendar-boxes"></script>
-  <script defer src="player-summary.js?v=20261201-profile-economy"></script>
+  <script defer src="players.js?v=20261201-account-management"></script>
+  <script defer src="player-summary.js?v=20261201-account-management"></script>
   <script defer src="cosmetic-catalog.js?v=20261201-rarity-order"></script>
   <script defer src="player-inventory.js?v=20261201-rarity-order"></script>
   <script defer src="reward-codes.js?v=20261201-rarity-order"></script>
@@ -106,7 +110,13 @@
     </div>
     <span class="panel-caption"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i> Até 200 mensagens mais recentes</span>
   </div>
-  <div class="feedback-live-tools"><button type="button" id="enable-feedback-notifications" class="button button-ghost button-small">Ativar notificações do navegador</button><p id="feedback-notification-status" class="field-hint" role="status" aria-live="polite">Atualização automática a cada 20 segundos enquanto o painel estiver aberto.</p></div>
+  <div class="feedback-live-tools">
+    <button type="button" id="enable-feedback-notifications" class="button button-ghost button-small" disabled>Ativar notificações</button>
+    <button type="button" id="install-admin-app" class="button button-ghost button-small" hidden>Instalar painel</button>
+    <p id="feedback-notification-status" class="field-hint" role="status">Receba avisos de novos feedbacks neste dispositivo.</p>
+    <p id="install-admin-status" class="field-hint" role="status" hidden></p>
+    <p id="feedback-refresh-status" class="field-hint" role="status"></p>
+  </div>
   <div class="feedback-toolbar">
     <div class="status-filters" role="group" aria-label="Filtrar feedbacks por situação">
       <button type="button" class="filter-button is-active" data-filter="all" aria-pressed="true">Todos <span id="filter-all-count">0</span></button>
@@ -135,6 +145,84 @@
           <p class="field-hint player-status" id="player-status" role="status" aria-live="polite"></p>
           <ul class="player-list" id="player-list" aria-label="Contas encontradas"></ul>
           <button id="player-more" class="button button-ghost button-small" type="button" hidden>Carregar mais</button>
+          <dialog id="player-summary-dialog" class="player-dialog player-manage" aria-labelledby="player-summary-title">
+            <header class="player-manage-header">
+              <span class="player-manage-icon" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+              <div class="player-manage-identity">
+                <h2 id="player-summary-title">Conta do jogador</h2>
+                <p id="player-summary-caption" class="field-hint"></p>
+              </div>
+              <span class="player-state" id="player-summary-state"></span>
+              <button id="player-summary-close" type="button" class="button button-ghost" aria-label="Fechar conta do jogador"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <nav class="player-manage-tabs" aria-label="Áreas da conta">
+              <button class="button button-ghost" type="button" data-player-section="overview" aria-controls="player-summary-overview" aria-pressed="true"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Visão geral</button>
+              <button class="button button-ghost" type="button" data-player-section="inventory" aria-controls="player-summary-inventory" aria-pressed="false"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>Inventário</button>
+              <button class="button button-ghost" type="button" data-player-section="achievements" aria-controls="player-summary-achievements" aria-pressed="false"><i class="fa-solid fa-trophy" aria-hidden="true"></i>Conquistas</button>
+              <button class="button button-ghost" type="button" data-player-section="activity" aria-controls="player-summary-activity" aria-pressed="false"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Histórico</button>
+              <button class="button button-ghost" type="button" data-player-section="access" aria-controls="player-summary-access" aria-pressed="false"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Moderação</button>
+            </nav>
+            <div class="player-manage-scroll">
+              <section id="player-summary-overview" aria-label="Visão geral">
+                <div id="player-summary-metrics" class="player-manage-metrics"></div>
+                <p id="player-summary-status" class="field-hint" role="status"></p>
+                <button id="player-summary-retry" class="button button-ghost button-small" type="button" hidden>Atualizar dados</button>
+                <form id="player-economy-form" class="player-manage-card" aria-labelledby="player-economy-title" hidden>
+                  <h3 id="player-economy-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i>Ajustar conta</h3>
+                  <div class="player-manage-fields">
+                    <div class="field-group"><label for="player-economy-field">Saldo ou progresso</label><select id="player-economy-field"><option value="coins">Moedas</option><option value="boxes">Caixas</option><option value="xp">XP</option><option value="level">Nível</option></select></div>
+                    <div class="field-group"><label for="player-economy-operation">Operação</label><select id="player-economy-operation"><option value="add">Adicionar</option><option value="remove">Retirar</option><option value="set">Definir valor</option></select></div>
+                    <div class="field-group"><label for="player-economy-amount">Quantidade</label><input id="player-economy-amount" type="number" inputmode="numeric" min="1" step="1" required></div>
+                  </div>
+                  <div class="field-group"><label for="player-economy-reason">Motivo interno</label><input id="player-economy-reason" type="text" maxlength="240" required></div>
+                  <p id="player-economy-preview" class="field-hint"></p>
+                  <p id="player-economy-status" class="field-hint" role="status"></p>
+                  <button class="button button-primary" type="submit" id="player-economy-submit"><i class="fa-solid fa-check" aria-hidden="true"></i>Aplicar ajuste</button>
+                </form>
+              </section>
+              <section id="player-summary-inventory" aria-label="Inventário" hidden>
+                <div class="player-manage-fields">
+                  <div class="field-group"><label for="player-items-query">Nome ou ID do item</label><input id="player-items-query" type="search" maxlength="80" autocomplete="off"></div>
+                  <div class="field-group"><label for="player-items-category">Categoria</label><select id="player-items-category"><option value="all">Todas as categorias</option></select></div>
+                  <div class="field-group"><label for="player-items-scope">Exibir</label><select id="player-items-scope"><option value="owned">Itens da conta</option><option value="all">Catálogo completo</option></select></div>
+                </div>
+                <p id="player-items-status" class="field-hint" role="status"></p>
+                <button id="player-items-retry" class="button button-ghost button-small" type="button" hidden>Atualizar inventário</button>
+                <ul id="player-items-list" class="player-manage-list" aria-label="Itens encontrados"></ul>
+                <button id="player-items-more" class="button button-ghost button-small" type="button" hidden>Mostrar mais itens</button>
+              </section>
+              <section id="player-summary-achievements" aria-label="Conquistas" hidden>
+                <div class="player-manage-fields">
+                  <div class="field-group"><label for="player-achievements-query">Buscar conquista</label><input type="search" id="player-achievements-query" maxlength="80" autocomplete="off"></div>
+                  <div class="field-group"><label for="player-achievements-filter">Exibir</label><select id="player-achievements-filter"><option value="all">Todas</option><option value="unlocked">Desbloqueadas</option><option value="locked">Pendentes</option></select></div>
+                </div>
+                <p id="player-achievements-status" class="field-hint" role="status"></p>
+                <button id="player-achievements-retry" class="button button-ghost button-small" type="button" hidden>Tentar novamente</button>
+                <ul id="player-achievements-list" class="player-manage-list" aria-label="Conquistas encontradas"></ul>
+              </section>
+              <section id="player-summary-activity" aria-label="Histórico" hidden>
+                <div class="field-group player-history-filter"><label for="player-history-kind">Tipo de atividade</label><select id="player-history-kind"><option value="adjustments">Ajustes administrativos</option><option value="purchases">Compras</option><option value="rewards">Recompensas</option></select></div>
+                <p id="player-history-status" class="field-hint" role="status"></p>
+                <button id="player-history-retry" class="button button-ghost button-small" type="button" hidden>Tentar novamente</button>
+                <ul id="player-history-list" class="player-manage-list" aria-label="Atividades"></ul>
+                <button id="player-history-more" class="button button-ghost button-small" type="button" hidden>Carregar mais registros</button>
+              </section>
+              <section id="player-summary-access" aria-label="Moderação" hidden>
+                <div class="player-manage-card"><h3><i class="fa-solid fa-lock" aria-hidden="true"></i>Acesso ao jogo</h3><p id="player-summary-ban-info" class="field-hint"></p><button id="player-summary-ban" class="button button-danger" type="button"></button></div>
+                <div class="player-manage-card"><h3><i class="fa-solid fa-trophy" aria-hidden="true"></i>Visibilidade no ranking</h3><p id="player-summary-ranking-info" class="field-hint"></p><button id="player-summary-ranking" class="button button-ghost" type="button"></button></div>
+                <div class="player-manage-card"><h3><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>Aniversário</h3><button id="player-summary-birthday" class="button button-ghost" type="button">Editar data</button></div>
+              </section>
+            </div>
+          </dialog>
+          <dialog id="player-item-dialog" class="settings-card player-dialog" aria-labelledby="player-item-title">
+            <form id="player-item-form">
+              <h3 id="player-item-title"></h3>
+              <p id="player-item-copy"></p>
+              <div class="field-group"><label for="player-item-reason">Motivo interno</label><input id="player-item-reason" type="text" maxlength="240" required></div>
+              <p class="field-hint" id="player-item-status" role="status"></p>
+              <div class="settings-actions"><button type="button" class="button button-ghost" id="player-item-cancel">Cancelar</button><button type="submit" class="button button-primary" id="player-item-submit">Confirmar</button></div>
+            </form>
+          </dialog>
           <dialog id="player-birthday-dialog" class="settings-card player-dialog" aria-labelledby="player-birthday-title">
             <header class="commerce-heading">
               <div><h2 id="player-birthday-title">Aniversário</h2><p id="player-birthday-name" class="field-hint"></p></div>

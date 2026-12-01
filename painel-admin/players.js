@@ -31,6 +31,7 @@
   let saving = false;
   let selectedId = null;
   let selectedAction = 'ban';
+  let actionTrigger = null;
   let rankingRequestId = null;
   let epoch = 0;
 
@@ -60,35 +61,16 @@
       const actions = element('div', 'player-row-actions');
       const availability = player.bannedAt ? `Banida em ${dateLabel(player.bannedAt)}` : 'Ativa';
       const state = element('span', player.bannedAt ? 'player-state is-banned' : 'player-state', availability);
-      const button = element('button', 'button button-ghost button-small', player.bannedAt ? 'Desbanir' : 'Banir');
-      button.type = 'button';
-      button.dataset.playerId = player.id;
-      button.setAttribute('aria-label', `${button.textContent} conta de ${player.displayName || 'jogador'}`);
-      button.addEventListener('click', () => openAction(player.id));
-      const inventory = element('button', 'button button-ghost button-small', 'Inventário');
-      const summary = element('button', 'button button-ghost button-small', 'Perfil e compras');
-      const boxes = element('button', 'button button-ghost button-small', 'Caixas');
-      boxes.type='button';boxes.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('invox:open-player-rewards',{detail:{player,trigger:boxes}})));
+      const summary = element('button', 'button button-ghost', 'Abrir conta');
+      const icon = element('i', 'fa-solid fa-arrow-right');
+      icon.setAttribute('aria-hidden', 'true');
+      summary.append(icon);
       summary.type = 'button';
+      summary.dataset.openPlayerId = player.id;
+      summary.setAttribute('aria-label', `Abrir conta de ${player.displayName || 'jogador'}`);
       summary.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-player-summary', {detail: {player, trigger:summary}})));
-      inventory.type = 'button';
-      inventory.setAttribute('aria-label', `Inventário de ${player.displayName || 'jogador'}`);
-      inventory.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-cosmetic-inventory', {
-        detail: {player, trigger: inventory},
-      })));
-      const birthday = element('button', 'button button-ghost button-small', 'Aniversário');
-      birthday.type = 'button';
-      birthday.setAttribute('aria-label', `Aniversário de ${player.displayName || 'jogador'}`);
-      birthday.addEventListener('click', () => document.dispatchEvent(new CustomEvent('invox:open-player-birthday', {
-        detail: { player, trigger: birthday },
-      })));
-      const ranking = element('button', 'button button-ghost button-small', player.leaderboardExcluded ? 'Restaurar ranking' : 'Excluir do ranking');
-      ranking.type = 'button';
-      ranking.dataset.rankingPlayerId = player.id;
-      ranking.setAttribute('aria-label', `${ranking.textContent}: ${player.displayName || 'jogador'}`);
-      ranking.addEventListener('click', () => openAction(player.id, 'ranking'));
       if (player.leaderboardExcluded) details.append(element('p', 'player-ranking-note', 'Fora dos rankings de nível e moedas'));
-      actions.append(state, summary, boxes, button, inventory, birthday, ranking);
+      actions.append(state, summary);
       row.append(details, actions);
       return row;
     });
@@ -126,11 +108,12 @@
     }
   }
 
-  function openAction(id, action = 'ban') {
+  function openAction(id, action, trigger) {
     const player = players.get(id);
     if (!authorized || !player || dialog.open) return;
     selectedId = id;
     selectedAction = action;
+    actionTrigger = trigger;
     rankingRequestId = action === 'ranking' ? crypto.randomUUID() : null;
     const banning = !player.bannedAt;
     actionTitle.textContent = banning ? 'Banir esta conta?' : 'Restaurar acesso desta conta?';
@@ -159,8 +142,9 @@
     const id = selectedId;
     selectedId = null;
     if (!authorized || panel.hidden) return;
-    const target = Array.from(list.querySelectorAll('button')).find(button => selectedAction === 'ranking'
-      ? button.dataset.rankingPlayerId === id : button.dataset.playerId === id);
+    const target = actionTrigger?.isConnected ? actionTrigger
+      : Array.from(list.querySelectorAll('button')).find(button => button.dataset.openPlayerId === id);
+    actionTrigger = null;
     (target || queryInput).focus();
   }
 
@@ -188,6 +172,7 @@
       if (result.account?.id !== player.id) throw new Error('O servidor retornou uma conta inesperada.');
       players.set(player.id, result.account);
       render();
+      document.dispatchEvent(new CustomEvent('invox:player-updated', {detail: {player: result.account}}));
       closeAction();
       window.AdminUI?.toast(ranking ? (result.account.leaderboardExcluded ? 'Jogador excluído dos rankings.' : 'Jogador restaurado nos rankings.') : (banned ? 'Conta banida.' : 'Conta desbanida.'));
     } catch (error) {
@@ -218,6 +203,10 @@
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   dialog.addEventListener('close', restoreActionFocus);
   actionForm.addEventListener('submit', changeAccess);
+  document.addEventListener('invox:open-player-moderation', event => {
+    const {player, action, trigger} = event.detail || {};
+    if (player?.id && ['ban', 'ranking'].includes(action)) openAction(player.id, action, trigger);
+  });
   document.addEventListener('invox:panel-change', event => {
     if (event.detail.panel === 'players' && !loaded) fetchPlayers();
   });
@@ -231,6 +220,7 @@
     query = queryInput.value = status.textContent = reason.value = '';
     cursor = null;
     selectedId = null;
+    actionTrigger = null;
     rankingRequestId = null;
     players.clear();
     searchButton.disabled = more.disabled = cancel.disabled = confirm.disabled = false;

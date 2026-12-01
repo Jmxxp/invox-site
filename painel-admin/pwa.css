@@ -1,0 +1,30 @@
+.feedback-live-tools:has(#install-admin-app) {
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 8px;
+}
+
+.feedback-live-tools #enable-feedback-notifications,
+.feedback-live-tools #install-admin-app {
+  min-height: 44px;
+}
+
+.feedback-live-tools #feedback-notification-status,
+.feedback-live-tools #install-admin-status {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+#enable-feedback-notifications[aria-pressed='true'] {
+  border-color: #7be6b468;
+  background: #183a2d;
+  color: #a9f1d0;
+}
+
+@media (max-width: 520px) {
+  .feedback-live-tools #enable-feedback-notifications,
+  .feedback-live-tools #install-admin-app {
+    justify-content: center;
+    width: 100%;
+  }
+}

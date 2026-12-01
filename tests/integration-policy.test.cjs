@@ -22,10 +22,15 @@ for (const page of ['site-oficial', 'painel-admin']) {
     assert(html.indexOf('shared/vendor/sha256.umd.min.js') < html.indexOf('download-multipart.js'));
     assert(html.indexOf('shared/vendor/supabase.js') < html.indexOf('shared/invox-client.js'));
   } else {
-    assert.deepEqual(directives['worker-src'], ["'none'"]);
+    assert.deepEqual(directives['worker-src'], ["'self'"], 'the admin PWA uses a local worker');
     assert.deepEqual(directives['frame-src'], ["'none'"]);
+    assert(html.includes('rel="manifest" href="manifest.webmanifest"'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, page, 'manifest.webmanifest'), 'utf8'));
+    assert.equal(manifest.scope, './');
+    const worker = fs.readFileSync(path.join(root, page, 'service-worker.js'), 'utf8');
+    assert(!/caches\.open|addEventListener\(['"]fetch/.test(worker), 'the worker does not cache panel responses');
     assert(html.includes('announcements.js'));
     assert(html.includes('shared/vendor/sha256.umd.min.js'));
   }
 }
-console.log('PASS integration policy: Realtime and local multipart stream remain permitted; script restrictions and structured-data hash retained.');
+console.log('PASS integration policy: Realtime, local multipart worker and scoped admin PWA.');
