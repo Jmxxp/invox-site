@@ -69,3 +69,7 @@
 }
 
 .player-ranking-note { margin-top: 6px; color: #d4b5f3; font-size: 12px; }
+.player-summary-metric{background:linear-gradient(135deg,#291934,#191223);border:1px solid #b895cc29;border-radius:8px;padding:12px 14px;min-width:0}
+.player-summary-metric p{margin:0 0 6px;font-size:12px;color:#c1adc9}
+.player-summary-metric strong{font-size:20px;color:#f4e9fc;overflow-wrap:anywhere}
+#player-summary-dialog .commerce-row{grid-template-columns:minmax(0,1fr)auto}

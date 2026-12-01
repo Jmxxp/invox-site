@@ -17,21 +17,22 @@
   <link rel="stylesheet" href="announcements.css?v=20261117-lobby-preview">
   <link rel="stylesheet" href="access.css?v=20261117-short-tokens">
   <link rel="stylesheet" href="upload-replacement.css?v=20261118-storage-recovery">
-  <link rel="stylesheet" href="players.css?v=20261130-ranking">
+  <link rel="stylesheet" href="players.css?v=20261201-profile-economy">
   <link rel="stylesheet" href="player-inventory.css?v=20261130-mythic">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
   <script defer src="../site-oficial/shared/vendor/supabase.js"></script>
   <script defer src="../site-oficial/shared/vendor/tus.min.js"></script>
   <script defer src="../site-oficial/shared/vendor/sha256.umd.min.js"></script>
-  <script defer src="../site-oficial/shared/invox-client.js?v=20261130-ranking"></script>
+  <script defer src="../site-oficial/shared/invox-client.js?v=20261201-profile-economy"></script>
   <script defer src="admin.js?v=20261129-economy"></script>
   <script defer src="analytics.js?v=20261117-realtime"></script>
-  <script defer src="players.js?v=20261130-ranking"></script>
+  <script defer src="players.js?v=20261201-profile-economy"></script>
+  <script defer src="player-summary.js?v=20261201-profile-economy"></script>
   <script defer src="cosmetic-catalog.js?v=20261201-rarity-order"></script>
   <script defer src="player-inventory.js?v=20261201-rarity-order"></script>
   <script defer src="reward-codes.js?v=20261201-rarity-order"></script>
-  <script defer src="commerce.js?v=20261201-rarity-order"></script>
+  <script defer src="commerce.js?v=20261201-profile-economy"></script>
   <script defer src="birthday.js?v=20261129-birthday"></script>
   <script defer src="feedback.js?v=20261119-optional-contact"></script>
   <script defer src="announcements.js?v=20261117-lobby-preview"></script>
@@ -340,7 +341,7 @@
               <label class="commerce-toggle"><input id="commerce-item-visible" type="checkbox">Disponível para compra</label>
               <p id="commerce-price-rule" class="field-hint"></p>
               <p id="commerce-price-status" class="reward-status" role="status" aria-live="polite"></p>
-              <div class="settings-actions"><button type="submit" id="commerce-price-save" class="button button-primary button-small">Salvar preço</button></div>
+              <div class="settings-actions"><button type="submit" id="commerce-price-save" class="button button-primary button-small">Salvar preço personalizado</button><button type="button" id="commerce-price-reset" class="button button-ghost button-small">Restaurar preço da raridade</button></div>
             </form>
             <form id="commerce-item-form" class="commerce-editor">
               <h3>Classificação do item</h3>

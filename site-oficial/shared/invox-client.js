@@ -119,6 +119,8 @@
     adminPlayersList: data => request('admin-players-list', data, { admin: true }),
     adminPlayerSetBanned: data => request('admin-player-set-banned', data, { admin: true }),
     adminPlayerRankingSet: data => request('admin-player-ranking-set', data, { admin: true }),
+    adminPlayerSummary: data => request('admin-player-summary', data, { admin: true }),
+    adminPlayerPurchaseHistory: data => request('admin-player-purchase-history', data, { admin: true }),
     adminCosmeticsList: data => request('admin-cosmetics-list', data, { admin: true }),
     adminPlayerCosmetics: data => request('admin-player-cosmetics', data, { admin: true }),
     adminPlayerCosmeticSet: data => request('admin-player-cosmetic-set', data, { admin: true }),

@@ -47,7 +47,7 @@ const sourceItems = [
   {id: 'skin_cat', name: 'Traje de Gato', slot: 'outfits', source: 'starter', rarity: 'common', active: true},
   {id: 'blade_blue', name: 'Lâmina Azul', slot: 'knife_shape', source: 'store', rarity: 'rare', active: true},
   {id: 'banner_gold', name: 'Moldura Dourada', slot: 'profile_banner', source: 'store', rarity: 'epic', active: true},
-  {id: 'cloth_event', name: 'Camisa do Evento', slot: 'shirt', source: 'event', rarity: 'rare', active: true},
+  {id: 'cloth_event', name: 'Camisa do Evento', slot: 'shirt', source: 'event', rarity: 'uncommon', active: true},
 ];
 const requests = [];
 const offerId = '8d722328-3add-4fb0-b239-cdf96678a020';
@@ -57,7 +57,7 @@ let failPrice = false;
 const responses = {
   'admin-commerce-state': () => {
     if (failState) throw new Error('Serviço indisponível.');
-    return {prices: [{itemId: 'blade_blue', price: 600, visible: true}], offers: [],
+    return {prices: [{itemId: 'blade_blue', price: 600, visible: true,custom:true,defaultPrice:250,configuredPrice:600,configuredVisible:true}], offers: [],
       dailyReward: {enabled: false, coins: 0, itemId: null}};
   },
   'admin-cosmetics-list': data => data.after
@@ -65,8 +65,9 @@ const responses = {
     : {catalogRevision: 14, items: sourceItems.slice(0, 2), nextCursor: 'blade_blue'},
   'admin-commerce-price-set': body => {
     if (failPrice) throw new Error('Falha ao salvar o preço.');
-    return {price: body};
+    return {price: {...body,custom:true,defaultPrice:250,configuredPrice:body.price,configuredVisible:body.visible}};
   },
+  'admin-commerce-price-reset': body => ({price:{itemId:body.itemId,price:500,visible:true,custom:false,defaultPrice:500,configuredPrice:null,configuredVisible:null}}),
   'admin-cosmetic-update': body => {
     const item = sourceItems.find(row => row.id === body.itemId);
     Object.assign(item, {source: body.source, rarity: body.rarity, active: body.active});
@@ -129,6 +130,23 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
   await ui('item-form').emit('submit');
   assert.deepEqual(requests.at(-1), ['admin-cosmetic-update', {itemId:'blade_blue', source:'store', rarity:'epic', active:true, reason:'', requestId:offerId}]);
   assert.equal(changes[0].origin, 'commerce');
+  assert.equal(ui('item-price').value,'450','Explicit override is preserved after classification');
+  await ui('price-reset').emit('click');
+  assert.deepEqual(requests.at(-1),['admin-commerce-price-reset',{itemId:'blade_blue'}]);
+  assert.equal(ui('item-price').value,500);
+  assert(ui('price-reset').disabled,'Default quote cannot be reset twice');
+  assert.match(ui('price-rule').textContent,/Preço padrão da raridade/);
+  await ui('item-close').emit('click');
+
+  ui('query').value = 'camisa do evento';
+  await ui('query').emit('input');
+  await lines()[0].children[2].emit('click');
+  assert.equal(ui('item-rarity').value, 'uncommon', 'opening a legacy row preserves its transport value');
+  await ui('item-form').emit('submit');
+  assert.equal(requests.at(-1)[1].rarity, 'uncommon', 'saving other fields cannot reclassify an existing item');
+  ui('item-rarity').value = 'mythic';
+  await ui('item-form').emit('submit');
+  assert.equal(requests.at(-1)[1].rarity, 'mythic', 'an explicit administrator selection accepts the fifth-tier taxonomy');
   await ui('item-close').emit('click');
 
   ui('query').value = 'traje de gato';
@@ -143,6 +161,7 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
   await tabs.get('bundle').emit('click');
   assert.equal(ui('offers').hidden, false);
   assert.equal(findOption('offer-item', 'skin_cat'), undefined);
+  assert.ok(findOption('offer-item','cloth_event'),'Event-origin cosmetics can be offered without changing their origin');
   ui('offer-title').value = 'Pacote de teste';
   ui('offer-price').value = '850';
   ui('offer-item').value = 'blade_blue';

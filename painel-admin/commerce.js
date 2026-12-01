@@ -8,7 +8,7 @@
   const ui = Object.fromEntries([
     'status', 'refresh', 'catalogue', 'catalogue-status', 'category', 'query', 'visibility',
     'products', 'previous', 'next', 'page', 'item-dialog', 'item-title', 'item-id', 'item-close',
-    'price-form', 'item-price', 'item-visible', 'price-rule', 'price-status', 'price-save',
+    'price-form', 'item-price', 'item-visible', 'price-rule', 'price-status', 'price-save', 'price-reset',
     'item-form', 'item-source', 'item-rarity', 'item-active', 'item-rule', 'item-status', 'item-save',
     'offers', 'offers-title', 'offers-hint', 'new-offer', 'new-offer-label', 'offer-list', 'offer-empty',
     'offer-form', 'offer-form-title', 'offer-form-hint', 'offer-title', 'offer-category', 'offer-query',
@@ -76,7 +76,7 @@
   }
 
   function activeStoreItem(item) {
-    return item?.active === true && item.source === 'store';
+    return item?.active === true && item.source !== 'starter';
   }
 
   function published(item, price) {
@@ -219,9 +219,11 @@
   }
 
   function priceRule(item) {
+    const price = prices.get(item.id);
     ui['price-rule'].textContent = activeStoreItem(item)
-      ? 'Preencha o preço e marque a disponibilidade para aparecer na loja. Em branco, o item fica sem preço.'
-      : 'O preço pode ficar preparado. Para vender, mantenha o item ativo com a origem Loja.';
+      ? `${price?.custom ? 'Preço personalizado pelo administrador.' : 'Preço padrão da raridade.'} Padrão: ${coinLabel(price?.defaultPrice)}. Salvar cria uma configuração específica; restaurar volta a acompanhar a raridade.`
+      : 'Itens iniciais continuam incluídos. Itens inativos não são vendidos; a configuração fica preservada.';
+    if (ui['price-reset']) ui['price-reset'].disabled = Boolean(writing || loading || !price?.custom);
   }
 
   function classificationRule(item) {
@@ -246,8 +248,8 @@
     const price = prices.get(item.id);
     ui['item-title'].textContent = item.name;
     ui['item-id'].textContent = item.id;
-    ui['item-price'].value = price?.price ?? '';
-    ui['item-visible'].checked = price?.visible === true;
+    ui['item-price'].value = (price?.custom ? price.configuredPrice : price?.price) ?? '';
+    ui['item-visible'].checked = (price?.custom ? price.configuredVisible : price?.visible) === true;
     ui['item-source'].value = item.source;
     ui['item-rarity'].value = item.rarity;
     ui['item-active'].checked = item.active;
@@ -271,6 +273,7 @@
     panel.setAttribute('aria-busy', String(Boolean(loading || writing)));
     for (const field of ['offer-save', 'daily-save', 'item-save', 'price-save']) ui[field].disabled = Boolean(writing || !loaded || loading);
     ui['item-close'].disabled = Boolean(writing);
+    if (ui['price-reset']) ui['price-reset'].disabled = Boolean(writing || loading || !loaded || !prices.get(itemEdit?.item.id)?.custom);
   }
 
   async function refreshStore() {
@@ -355,8 +358,24 @@
       return { itemId: itemEdit.item.id, price, visible };
     }, result => {
       prices.set(result.price.itemId, result.price);
+      priceRule(itemEdit.item);
       renderCatalogue();
     });
+  }
+
+  async function resetPrice() {
+    if (!authorized || writing || loading || !itemEdit || !prices.get(itemEdit.item.id)?.custom) return;
+    const task = {}; writing = task; busy(); message('price-status', 'Restaurando preço da raridade…');
+    try {
+      const result = await request('admin-commerce-price-reset', {itemId:itemEdit.item.id});
+      if (writing !== task) return;
+      prices.set(result.price.itemId,result.price);
+      ui['item-price'].value = result.price.price ?? '';
+      ui['item-visible'].checked = result.price.visible;
+      writing = null; priceRule(itemEdit.item); renderCatalogue();
+      message('price-status', 'Preço padrão restaurado.', 'success');
+    } catch (error) {if (writing === task) message('price-status',error.message || 'Não foi possível restaurar.','error');}
+    finally {if (writing === task) writing = null;busy();}
   }
 
   function updateItem(event) {
@@ -373,6 +392,13 @@
       itemEdit.key = null;
       itemEdit.item = result.item;
       catalogue.set(result.item.id, result.item);
+      const quote = prices.get(result.item.id);
+      if (quote && typeof quote.custom === 'boolean') {
+        const defaultPrice = result.item.source === 'starter' ? 0 : ({common:100,uncommon:100,rare:250,epic:500,mythic:850,legendary:1500})[result.item.rarity];
+        const price = result.item.source === 'starter' ? 0 : quote.custom ? quote.configuredPrice : defaultPrice;
+        prices.set(result.item.id,{...quote,defaultPrice,price,visible:activeStoreItem(result.item) && (!quote.custom || quote.configuredVisible && price !== null)});
+        if (!quote.custom) ui['item-price'].value = price;
+      }
       priceRule(result.item);
       classificationRule(result.item);
       renderCatalogue();
@@ -449,6 +475,7 @@
   ui['item-dialog'].addEventListener('close', closeItem);
   ui['item-dialog'].addEventListener('cancel', event => { if (writing) event.preventDefault(); });
   ui['price-form'].addEventListener('submit', updatePrice);
+  if (ui['price-reset']) ui['price-reset'].addEventListener('click', resetPrice);
   ui['item-form'].addEventListener('submit', updateItem);
   ui['item-source'].addEventListener('change', () => {
     if (itemEdit) classificationRule(itemEdit.item);
