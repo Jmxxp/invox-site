@@ -15,7 +15,7 @@ const calls=[];let failConfig=false,resolveHeld=null,held=null;
 const window={AdminUI:{lastState:null},AdminCatalog:{find:rows=>[...rows],groupedOptions:(rows,render)=>rows.map(render),async load({page}){page(items);},toInputTime:()=>'',toServerTime:()=>null},InvoxBackend:{async request(action,body,options){assert.equal(options.admin,true);calls.push({action,body:JSON.parse(JSON.stringify(body))});
  if(action==='admin-rewards-state')return state;if(action==='admin-curated-bundles-state')return{offers:[]};
  if(action==='admin-rewards-config-set'){if(failConfig)throw Error('Retry saved configuration');state={revision:2,boxConfig:body.boxConfig,calendar:body.calendar};return state;}
- if(action==='admin-curated-bundle-save')return{offer:{...body,id:'bundle1',updatedAt:'2026-12-01T12:00:00Z',pricingMode:'unowned_discount',kind:'bundle'}};
+ if(action==='admin-curated-bundle-save')return{offer:{...body,id:'bundle1',updatedAt:'2026-12-01T12:00:00Z',pricingMode:'bundle_discount',kind:'bundle'}};
  if(action==='admin-rewards-player-state'){if(held)await held;return{boxes:2,coins:500,bonusXp:25,level:1};}
  if(action==='admin-rewards-history')return{entries:[],nextCursor:null};
  if(action==='admin-rewards-boxes-adjust')return{boxes:5,coins:500,bonusXp:25,level:1};throw Error('Unexpected action '+action);
@@ -34,6 +34,7 @@ module.exports=(async()=>{
  const picker=bundle.all('select')[0];assert(!picker.children.some(el=>el.value==='legacy'),'Modular pieces excluded from public bundle selector');
  picker.value='skin_a';await button(bundle,'Adicionar item').emit('click');picker.value='skin_b';await button(bundle,'Adicionar item').emit('click');await bundle.emit('submit');
  assert.equal(calls.at(-1).action,'admin-curated-bundle-save');assert.equal(calls.at(-1).body.discountPercent,30);assert.equal(calls.at(-1).body.itemIds.length,2);assert(!Object.hasOwn(calls.at(-1).body,'price'));
+ await flush();assert(pane.all('small').some(el=>el.textContent.includes('30% sobre o valor total')),'The administrator sees the complete bundle price base');
  await document.emit('invox:open-player-rewards',{player:{id:'player1',displayName:'Owner'}});await flush();const dialog=document.body.children[0];assert(dialog.open);assert.match(dialog.children[1].textContent,/2 caixas/);
  const adjust=dialog.all('form')[0];field(adjust,'Adicionar ou retirar caixas').value=3;field(adjust,'Motivo').value='QA adjustment';await adjust.emit('submit');assert.equal(calls.at(-1).action,'admin-rewards-boxes-adjust');assert.match(dialog.children[1].textContent,/5 caixas/);
  await button(dialog,'Fechar').emit('click');assert.equal(dialog.children[1].textContent,'');assert.equal(field(adjust,'Motivo').value,'');held=new Promise(resolve=>resolveHeld=resolve);const pending=document.emit('invox:open-player-rewards',{player:{id:'player2',displayName:'Other'}});await flush();assert.equal(dialog.children[1].textContent,'','Pending B never displays A balance');await document.emit('invox:admin-clear');resolveHeld();await pending;await flush();assert(!dialog.open);assert.equal(dialog.children[1].textContent,'');assert.equal(dialog.children[0].children[0].textContent,'Caixas do jogador');assert.equal(calls.at(-1).action,'admin-rewards-player-state','Logout blocks late history call');

@@ -161,7 +161,7 @@
 
   function renderOffers() {
     const bundle = view === 'bundle';
-    const items = [...offers.values()].filter(offer => offer.kind === view && offer.pricingMode !== 'unowned_discount');
+    const items = [...offers.values()].filter(offer => offer.kind === view && !['unowned_discount','bundle_discount'].includes(offer.pricingMode));
     ui['offers-title'].textContent = bundle ? 'Pacotes de cosméticos' : 'Promoções da loja';
     ui['offers-hint'].textContent = bundle ? 'Reúna itens em uma compra.' : 'Programe ofertas relâmpago ou para o dia inteiro.';
     ui['new-offer-label'].textContent = bundle ? 'Novo pacote' : 'Nova promoção';

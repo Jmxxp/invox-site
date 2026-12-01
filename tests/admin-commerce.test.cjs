@@ -57,7 +57,9 @@ let failPrice = false;
 const responses = {
   'admin-commerce-state': () => {
     if (failState) throw new Error('Serviço indisponível.');
-    return {prices: [{itemId: 'blade_blue', price: 600, visible: true,custom:true,defaultPrice:250,configuredPrice:600,configuredVisible:true}], offers: [],
+    return {prices: [{itemId: 'blade_blue', price: 600, visible: true,custom:true,defaultPrice:250,configuredPrice:600,configuredVisible:true}], offers: [
+      {id:'e861be10-0000-4000-8000-000000000001',title:'Automatic total',kind:'bundle',itemIds:['blade_blue','banner_gold'],price:700,active:true,pricingMode:'bundle_discount',discountPercent:30},
+      {id:'e861be10-0000-4000-8000-000000000002',title:'Automatic legacy',kind:'bundle',itemIds:['blade_blue','banner_gold'],price:700,active:true,pricingMode:'unowned_discount',discountPercent:30}],
       dailyReward: {enabled: false, coins: 0, itemId: null}};
   },
   'admin-cosmetics-list': data => data.after
@@ -160,6 +162,7 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
 
   await tabs.get('bundle').emit('click');
   assert.equal(ui('offers').hidden, false);
+  assert.equal(ui('offer-list').children.length,0,'Both automatic pricing modes stay outside the fixed-price manual editor');
   assert.equal(findOption('offer-item', 'skin_cat'), undefined);
   assert.equal(findOption('offer-item','cloth_event'),undefined,'Hidden modular clothing cannot be added to new public offers');
   ui('offer-title').value = 'Pacote de teste';
