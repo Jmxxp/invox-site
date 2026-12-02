@@ -61,7 +61,9 @@
       document.createTextNode(` · ${slots[item.slot]} · ${sourceNames[item.source]}`));
     if (!item.active) classification.append(document.createTextNode(' · Oculto no catálogo'));
     details.append(element('strong', 'cosmetic-item-name', item.name), element('p', 'cosmetic-id', item.id), classification);
-    row.append(details);
+    const identity = element('div', 'catalog-item-identity');
+    identity.append(window.AdminCatalog.preview(item), details);
+    row.append(identity);
 
     const actions = element('div', 'cosmetic-row-actions');
     if (state.player && state.inventoryLoaded && item.source !== 'starter') {

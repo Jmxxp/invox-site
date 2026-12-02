@@ -22,16 +22,22 @@ const window={AdminUI:{lastState:{},toast(){}},InvoxBackend:{
 const sandbox={window,document,Intl,Date,Map,Set,Array,crypto:{randomUUID:()=> '10000000-0000-4000-8000-000000000001'},CustomEvent:class{constructor(type,data={}){this.type=type;this.detail=data.detail;}}};
 for(const name of ['cosmetic-catalog.js','player-inventory.js'])vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../painel-admin/'+name),'utf8'),sandbox);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-const ids=field=>ui(field).children.map(row=>row.children[0].children[1].textContent);
+const itemId=row=>row.children[0].children[1].children[1].textContent;
+const ids=field=>ui(field).children.map(itemId);
 module.exports=(async()=>{
   await document.emit('invox:open-cosmetic-inventory',{player:{id:'player',displayName:'QA'},trigger:new Element('button')});await flush();
   const expected=['z_common','x_legacy','y_rare','a_epic','b_mythic','c_legendary'];
   assert.deepEqual(ids('results'),expected,'Catalogue is globally sorted across original ID pages');
   assert.deepEqual(ids('owned-list'),expected,'Owned items use the same canonical order');
+  for(const field of ['results','owned-list'])for(const row of ui(field).children){
+    const image=row.children[0].children[0].children[1];
+    assert.equal(image.src,`assets/catalog-previews/${itemId(row)}.webp`);
+    assert.equal(image.loading,'lazy');
+  }
   assert.equal(ui('more').hidden,true,'No ID-page button can expose misleading partial rarity groups');
   assert.equal(calls,2);
   ui('query').value='arma';await ui('search').emit('submit');await flush();assert.equal(calls,2,'Filter queries reuse the loaded session catalogue');
-  const row=ui('results').children.find(row=>row.children[0].children[1].textContent==='a_epic');
+  const row=ui('results').children.find(row=>itemId(row)==='a_epic');
   await row.children[1].children.at(-1).emit('click');
   ui('rarity').value='common';ui('source').value='store';ui('active').checked=true;
   await ui('action-form').emit('submit');

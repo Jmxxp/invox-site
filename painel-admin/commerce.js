@@ -3,11 +3,11 @@
   const panel = document.getElementById('panel-commerce');
   if (!panel) return;
 
-  const { categories, request, find, load, groupedOptions, dateText, toInputTime, toServerTime } = window.AdminCatalog;
+  const { categories, request, find, load, groupedOptions, dateText, toInputTime, toServerTime, preview } = window.AdminCatalog;
   const byId = id => document.getElementById('commerce-' + id);
   const ui = Object.fromEntries([
     'status', 'refresh', 'catalogue', 'catalogue-status', 'category', 'query', 'visibility',
-    'products', 'previous', 'next', 'page', 'item-dialog', 'item-title', 'item-id', 'item-close',
+    'products', 'previous', 'next', 'page', 'item-dialog', 'item-title', 'item-id', 'item-close', 'item-preview',
     'price-form', 'item-price', 'item-visible', 'price-rule', 'price-status', 'price-save', 'price-reset',
     'item-form', 'item-source', 'item-rarity', 'item-active', 'item-rule', 'item-status', 'item-save',
     'offers', 'offers-title', 'offers-hint', 'new-offer', 'new-offer-label', 'offer-list', 'offer-empty',
@@ -104,7 +104,9 @@
       const state = !item.active ? 'Inativo' : isPublished ? 'À venda' : item.source === 'starter' ? 'Item inicial' : 'Fora da loja';
       const info = node('div', '', 'commerce-line');
       info.append(node('span', coinLabel(price?.price), 'commerce-price'), badge(state, isPublished ? 'active' : 'inactive'));
-      row.append(title, info, button('Editar', event => openItem(item, event.currentTarget), `Editar ${item.name}`));
+      const identity = node('div', '', 'catalog-item-identity');
+      identity.append(preview(item), title);
+      row.append(identity, info, button('Editar', event => openItem(item, event.currentTarget), `Editar ${item.name}`));
       return row;
     }));
     if (loaded) message('catalogue-status', results.length ? `${number.format(results.length)} ${results.length === 1 ? 'item encontrado' : 'itens encontrados'}.` : 'Nenhum item encontrado. Altere os filtros.');
@@ -250,6 +252,7 @@
     const price = prices.get(item.id);
     ui['item-title'].textContent = item.name;
     ui['item-id'].textContent = item.id;
+    ui['item-preview'].replaceChildren(preview(item, true));
     ui['item-price'].value = (price?.custom ? price.configuredPrice : price?.price) ?? '';
     ui['item-visible'].checked = (price?.custom ? price.configuredVisible : price?.visible) === true;
     ui['item-source'].value = item.source;
@@ -260,12 +263,14 @@
     message('item-status', '');
     message('price-status', '');
     ui['item-dialog'].showModal();
-    ui['item-price'].focus();
+    ui['item-dialog'].scrollTop = 0;
+    ui['item-price'].focus({ preventScroll: true });
   }
 
   function closeItem() {
     const trigger = itemEdit?.trigger;
     itemEdit = null;
+    ui['item-preview'].replaceChildren();
     if (ui['item-dialog'].open) ui['item-dialog'].close();
     if (trigger?.isConnected) trigger.focus();
   }

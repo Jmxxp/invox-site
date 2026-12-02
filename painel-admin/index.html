@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="player-inventory.css?v=20261130-mythic">
   <link rel="stylesheet" href="reward-codes.css?v=20261129-economy">
   <link rel="stylesheet" href="commerce.css?v=20261129-economy">
+  <link rel="stylesheet" href="catalog-preview.css?v=20261201">
   <link rel="stylesheet" href="rewards.css?v=20261201-calendar-boxes">
   <link rel="stylesheet" href="creator-live.css?v=20261201">
   <link rel="stylesheet" href="pwa.css?v=20261201">
@@ -35,10 +36,10 @@
   <script defer src="analytics.js?v=20261117-realtime"></script>
   <script defer src="players.js?v=20261201-account-management"></script>
   <script defer src="player-summary.js?v=20261201-account-management"></script>
-  <script defer src="cosmetic-catalog.js?v=20261201-rarity-order"></script>
-  <script defer src="player-inventory.js?v=20261201-rarity-order"></script>
+  <script defer src="cosmetic-catalog.js?v=20261201-item-previews"></script>
+  <script defer src="player-inventory.js?v=20261201-item-previews"></script>
   <script defer src="reward-codes.js?v=20261201-rarity-order"></script>
-  <script defer src="commerce.js?v=20261201-bundle-total"></script>
+  <script defer src="commerce.js?v=20261201-item-previews"></script>
   <script defer src="rewards.js?v=20261201-box-guarantee"></script>
   <script defer src="creator-live.js?v=20261201"></script>
   <script defer src="birthday.js?v=20261129-birthday"></script>
@@ -429,6 +430,7 @@
 
           <dialog id="commerce-item-dialog" class="settings-card player-dialog commerce-dialog" aria-labelledby="commerce-item-title">
             <header class="commerce-heading"><div><h2 id="commerce-item-title">Editar item</h2><p id="commerce-item-id" class="field-hint"></p></div><button type="button" id="commerce-item-close" class="button button-ghost button-small" aria-label="Fechar edição"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
+            <div id="commerce-item-preview" class="commerce-item-preview"></div>
             <form id="commerce-price-form" class="commerce-editor">
               <h3>Preço e publicação</h3>
               <div class="field-group"><label for="commerce-item-price">Preço em moedas</label><input id="commerce-item-price" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Sem preço"></div>

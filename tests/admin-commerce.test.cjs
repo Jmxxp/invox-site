@@ -113,11 +113,26 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
   failState = false;
   await ui('refresh').emit('click');
   assert.equal(lines().length, 4, 'both catalogue pages are included');
+  const expectedPhotos = new Set(sourceItems.map(item => `assets/catalog-previews/${item.id}.webp`));
+  assert.deepEqual(new Set(lines().map(row => row.children[0].children[0].children[1].src)), expectedPhotos);
   ui('query').value = 'lamina';
   await ui('query').emit('input');
-  assert.equal(lines()[0].children[0].children[0].textContent, 'Lâmina Azul');
+  const [thumbnail, details] = lines()[0].children[0].children;
+  assert.equal(details.children[0].textContent, 'Lâmina Azul');
+  const [placeholder, image] = thumbnail.children;
+  assert.equal(image.loading, 'lazy');
+  assert.equal(image.alt, '');
+  assert.equal(placeholder.hidden, true);
+  await image.emit('error');
+  assert.equal(image.hidden, true);
+  assert.equal(placeholder.hidden, false);
+  assert.equal(window.AdminCatalog.preview({ id: '../index', name: 'Inválido' }).children.length, 1);
   await lines()[0].children[2].emit('click');
   assert.equal(ui('item-dialog').open, true);
+  const detailImage = ui('item-preview').children[0].children[1];
+  assert.equal(detailImage.src, image.src);
+  assert.equal(detailImage.alt, 'Prévia de Lâmina Azul');
+  assert.equal(detailImage.loading, 'eager');
   assert.equal(ui('item-price').value, 600);
   ui('item-price').value = '450';
   failPrice = true;
@@ -139,6 +154,7 @@ const findOption = (field, value) => flatOptions(ui(field)).find(option => optio
   assert(ui('price-reset').disabled,'Default quote cannot be reset twice');
   assert.match(ui('price-rule').textContent,/Preço padrão da raridade/);
   await ui('item-close').emit('click');
+  assert.equal(ui('item-preview').children.length, 0);
 
   ui('query').value = 'camisa do evento';
   await ui('query').emit('input');

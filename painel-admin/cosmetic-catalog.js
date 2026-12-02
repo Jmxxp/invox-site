@@ -38,6 +38,29 @@
     return rank < 0 ? 0 : rank;
   }
 
+  function preview(item, detailed = false) {
+    const frame = document.createElement('span');
+    frame.className = detailed ? 'catalog-preview catalog-preview-detail' : 'catalog-preview';
+    const placeholder = document.createElement('i');
+    placeholder.className = 'fa-solid fa-image';
+    placeholder.setAttribute('aria-hidden', 'true');
+    frame.append(placeholder);
+    if (!/^[a-z0-9_-]+$/.test(item.id || '')) return frame;
+
+    const photo = document.createElement('img');
+    photo.alt = detailed ? `Prévia de ${item.name}` : '';
+    photo.loading = detailed ? 'eager' : 'lazy';
+    photo.decoding = 'async';
+    photo.addEventListener('error', () => {
+      photo.hidden = true;
+      placeholder.hidden = false;
+    }, { once: true });
+    placeholder.hidden = true;
+    photo.src = `assets/catalog-previews/${item.id}.webp`;
+    frame.append(photo);
+    return frame;
+  }
+
   function groupedOptions(items, render) {
     return rarityIds.flatMap((rarity, rank) => {
       const rows = items.filter(item => rarityRank(item.rarity) === rank);
@@ -118,5 +141,5 @@
   document.addEventListener('invox:catalogue-changed', invalidate);
   document.addEventListener('invox:admin-clear', invalidate);
   window.AdminCatalog = { categories, rarityIds, rarityLabels, rarityRank, groupedOptions, invalidate,
-    request, find, load, dateText, toInputTime, toServerTime };
+    request, find, load, dateText, toInputTime, toServerTime, preview };
 })();
